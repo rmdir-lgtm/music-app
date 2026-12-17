@@ -440,7 +440,7 @@
     .grand-staff svg {
       display: block;
     }
-    .beat-col {
+    .grand-staff-scroll svg {
       cursor: pointer;
     }
     .play-hint {
@@ -619,9 +619,11 @@
               <div class="seg" id="durSeg">
                 <button type="button" data-value="1">Quarter</button>
                 <button type="button" data-value="2">Half</button>
+                <button type="button" data-value="3">Dotted Half</button>
                 <button type="button" data-value="4">Whole</button>
               </div>
               <button id="restBtn" class="btn" type="button">Rest</button>
+              <button id="applyDurBtn" class="btn" type="button">Apply to Beat</button>
             </div>
           </div>
           <div class="control-group">
@@ -1830,7 +1832,7 @@
       bodyPad: 8
     };
     const PC_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-    const DUR_LABELS = { 1: "Quarter", 2: "Half", 4: "Whole" };
+    const DUR_LABELS = { 1: "Quarter", 2: "Half", 3: "Dotted half", 4: "Whole" };
     const HINTS = {
       single: "Single: each piano key writes one note and moves to the next beat · Rest writes a rest · tap any beat to go back and change it",
       chord: "Chord: tap piano keys to stack notes on the solid beat · tap a note again to remove it · tap the dotted box (or press →) for the next beat"
@@ -1839,7 +1841,8 @@
     let currentMode = "read";
 
     // The composition is a list of events laid end to end. Each event is a note / chord,
-    // a rest, or an empty placeholder, and lasts `dur` beats (1 = quarter, 2 = half, 4 = whole).
+    // a rest, or an empty placeholder, and lasts `dur` beats
+    // (1 = quarter, 2 = half, 3 = dotted half, 4 = whole).
     let curDur = 1;             // selected note length, carried forward to new beats
     let timeSig = 4;            // beats per measure (3 or 4)
     let entryMode = "single";   // "single" | "chord"
@@ -1872,7 +1875,7 @@
       const items = seq.map(ev => {
         const remaining = timeSig - (t % timeSig);
         let d = ev.dur;
-        while (d > remaining) d /= 2;
+        if (d > remaining) d = [4, 3, 2, 1].find(x => x <= remaining);
         const it = { start: t, dur: d };
         t += d;
         return it;
@@ -1949,7 +1952,7 @@
       return svg;
     }
 
-    // Note heads (plus stems for quarter and half notes) for one beat
+    // Note heads for one beat, plus stems (all but whole notes) and dots (dotted half)
     function renderBeatNotes(notes, cx, color, dur) {
       let out = "";
       const groups = assignStaves(notes);
@@ -1997,6 +2000,7 @@
           out += `<line x1="${sx}" y1="${y1}" x2="${sx}" y2="${y2}" stroke="${color}" stroke-width="1.8" stroke-linecap="round" />`;
         }
 
+        const dotYs = new Set();
         items.forEach(it => {
           const nx = cx + it.dx;
           const cy = staffBottom - it.step * GS.stepHeight;
@@ -2010,11 +2014,17 @@
               <ellipse cx="0" cy="0" rx="5" ry="3.6" transform="rotate(-22)" fill="#ffffff" />`;
           } else {
             out += `<ellipse cx="0" cy="0" rx="8.5" ry="5.9" transform="rotate(-20)" fill="${color}" />`;
-            if (dur === 2) {
+            if (dur >= 2) {
               out += `<ellipse cx="0" cy="0" rx="6.4" ry="2.9" transform="rotate(-20)" fill="#ffffff" />`;
             }
           }
           out += `</g>`;
+          // The dot of a note on a line moves up into the space above it
+          if (dur === 3) dotYs.add(cy - (it.step % 2 === 0 ? GS.stepHeight : 0));
+        });
+        const dotX = cx + (anyShift ? 2 * hw - 1 : 0) + hw + 5.5;
+        dotYs.forEach(y => {
+          out += `<circle cx="${dotX}" cy="${y}" r="2.4" fill="${color}" />`;
         });
       });
       return out;
@@ -2028,9 +2038,10 @@
         if (dur >= 4) {
           // Whole rest hangs below the 4th line
           out += `<rect x="${cx - 9}" y="${staffTop + GS.lineSpacing}" width="18" height="6.5" fill="${color}" />`;
-        } else if (dur === 2) {
-          // Half rest sits on the middle line
+        } else if (dur >= 2) {
+          // Half rest sits on the middle line; a dotted half rest adds a dot beside it
           out += `<rect x="${cx - 9}" y="${mid - 6.5}" width="18" height="6.5" fill="${color}" />`;
+          if (dur === 3) out += `<circle cx="${cx + 15}" cy="${mid - GS.stepHeight}" r="2.4" fill="${color}" />`;
         } else {
           out += `<path d="M ${cx - 4} ${mid - 17} L ${cx + 4} ${mid - 7} L ${cx - 3} ${mid + 1} L ${cx + 4} ${mid + 9} C ${cx - 5} ${mid + 5} ${cx - 8} ${mid + 13} ${cx - 1} ${mid + 17}" fill="none" stroke="${color}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />`;
         }
@@ -2038,79 +2049,184 @@
       return out;
     }
 
-    function renderGrandStaffBody(scale, minWidth) {
-      const { items, total } = layoutSeq();
-      const slots = total + 1;   // one spare beat after the last event for the dotted box
-      const contentW = colLeft(slots) + 24;
-      const w = Math.max(contentW, Math.floor(minWidth));
-      const h = GS.height;
+    // ----- Staff body: built once, then only the parts that changed are touched -----
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const NUM_STYLES = [
+      { fill: "#9ca3af", weight: "600" },   // ordinary beat number
+      { fill: "#60a5fa", weight: "600" },   // under the dotted (next) box
+      { fill: "#1d4ed8", weight: "800" }    // under the solid (active) box
+    ];
+    let gs = null;          // live elements of the staff body and what they currently show
+    let gsHeadKey = "";
+
+    function svgEl(name, attrs) {
+      const el = document.createElementNS(SVG_NS, name);
+      for (const k in attrs) el.setAttribute(k, attrs[k]);
+      return el;
+    }
+
+    function buildStaffBody(scroller) {
       const boxH = GS.boxBottom - GS.boxTop;
       const gapMid = (GS.trebleBottom + GS.bassTop) / 2;
-      const spanRect = (it, attrs) =>
-        `<rect x="${colLeft(it.start) + 3}" y="${GS.boxTop}" width="${it.dur * GS.colWidth - 6}" height="${boxH}" rx="10" ${attrs} />`;
-
-      let svg = `<svg viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}" xmlns="http://www.w3.org/2000/svg">`;
-
-      // Staff lines
+      const box = (part, attrs) => `<rect data-part="${part}" x="0" y="${GS.boxTop}" width="0" height="${boxH}" rx="10" ${attrs} />`;
+      let lines = "";
       [GS.trebleTop, GS.bassTop].forEach(staffTop => {
         for (let i = 0; i < 5; i++) {
           const y = staffTop + i * GS.lineSpacing;
-          svg += `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#111827" stroke-width="2" />`;
+          lines += `<line x1="0" y1="${y}" x2="0" y2="${y}" stroke="#111827" stroke-width="2" />`;
         }
       });
+      scroller.innerHTML = `<svg xmlns="${SVG_NS}">
+        <g data-part="lines">${lines}</g>
+        <g data-part="bars"></g>
+        ${box("playing", `fill="rgba(22,163,74,0.12)" visibility="hidden"`)}
+        ${box("active", `fill="rgba(37,99,235,0.07)" stroke="#2563eb" stroke-width="2.5"`)}
+        ${box("next", `fill="rgba(255,255,255,0.01)" stroke="#60a5fa" stroke-width="2" stroke-dasharray="7 6"`)}
+        <g data-part="chevron">
+          <circle cx="0" cy="${gapMid}" r="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+          <path d="M -3 ${gapMid - 6} L 3 ${gapMid} L -3 ${gapMid + 6}" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <g data-part="nums"></g>
+        <g data-part="events"></g>
+      </svg>`;
+      const svg = scroller.firstElementChild;
+      const part = name => svg.querySelector(`[data-part="${name}"]`);
+      gs = {
+        svg,
+        lines: Array.from(part("lines").children),
+        bars: part("bars"),
+        playing: part("playing"),
+        active: part("active"),
+        next: part("next"),
+        chevron: part("chevron"),
+        nums: part("nums"),
+        events: part("events"),
+        numEls: [],       // one <text> per beat
+        numState: [],     // index into NUM_STYLES currently applied to each
+        hotNums: [],      // beats whose number is not in the ordinary style
+        evEls: [],        // one <g> per event
+        evKeys: [],       // what each event group currently draws
+        evX: [],          // and where
+        barCount: 0,
+        timeSig: null,
+        w: null,
+        scale: null
+      };
+    }
+
+    function updateStaffBody(scale, minWidth) {
+      const { items, total } = layoutSeq();
+      const slots = total + 1;   // one spare beat after the last event for the dotted box
+      const w = Math.max(colLeft(slots) + 24, Math.floor(minWidth));
+      const h = GS.height;
+
+      if (gs.w !== w || gs.scale !== scale) {
+        gs.svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+        gs.svg.setAttribute("width", w * scale);
+        gs.svg.setAttribute("height", h * scale);
+        gs.lines.forEach(l => l.setAttribute("x2", w));
+        gs.w = w;
+        gs.scale = scale;
+      }
+
+      // A new time signature moves every bar line and renumbers every beat
+      if (gs.timeSig !== timeSig) {
+        gs.bars.textContent = "";
+        gs.nums.textContent = "";
+        gs.barCount = 0;
+        gs.numEls = [];
+        gs.numState = [];
+        gs.hotNums = [];
+        gs.timeSig = timeSig;
+      }
 
       // Bar line after every full measure
-      for (let b = timeSig; b <= total; b += timeSig) {
-        const x = colLeft(b);
-        svg += `<line x1="${x}" y1="${GS.trebleTop}" x2="${x}" y2="${GS.bassBottom}" stroke="#6b7280" stroke-width="1.6" />`;
+      const barCount = Math.floor(total / timeSig);
+      while (gs.barCount < barCount) {
+        const x = colLeft((gs.barCount + 1) * timeSig);
+        gs.bars.appendChild(svgEl("line", { x1: x, y1: GS.trebleTop, x2: x, y2: GS.bassBottom, stroke: "#6b7280", "stroke-width": 1.6 }));
+        gs.barCount++;
       }
-
-      // Playback highlight
-      if (playbackIdx >= 0 && items[playbackIdx]) {
-        svg += spanRect(items[playbackIdx], `fill="rgba(22,163,74,0.12)"`);
-      }
-
-      // Solid box (active beat), as wide as its note length
-      const active = items[playActive];
-      svg += spanRect(active, `fill="rgba(37,99,235,0.07)" stroke="#2563eb" stroke-width="2.5"`);
-
-      // Dotted box (next beat)
-      const nextEv = seq[playActive + 1];
-      const next = items[playActive + 1] || { start: total, dur: 1 };
-      svg += spanRect(next, `fill="rgba(255,255,255,0.01)" stroke="#60a5fa" stroke-width="2" stroke-dasharray="7 6"`);
-      if (!nextEv || isEmptyEvent(nextEv)) {
-        const ncx = colLeft(next.start) + GS.colWidth / 2;
-        svg += `<circle cx="${ncx}" cy="${gapMid}" r="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />`;
-        svg += `<path d="M ${ncx - 3} ${gapMid - 6} L ${ncx + 3} ${gapMid} L ${ncx - 3} ${gapMid + 6}" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`;
+      while (gs.barCount > barCount) {
+        gs.bars.removeChild(gs.bars.lastChild);
+        gs.barCount--;
       }
 
       // Beat numbers, counted inside each measure
-      for (let s = 0; s < slots; s++) {
-        const inActive = s >= active.start && s < active.start + active.dur;
-        const inNext = s >= next.start && s < next.start + next.dur;
-        const numColor = inActive ? "#1d4ed8" : (inNext ? "#60a5fa" : "#9ca3af");
-        svg += `<text x="${colLeft(s) + GS.colWidth / 2}" y="18" text-anchor="middle" font-size="12" font-weight="${inActive ? 800 : 600}" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${numColor}">${(s % timeSig) + 1}</text>`;
+      while (gs.numEls.length < slots) {
+        const sIdx = gs.numEls.length;
+        const t = svgEl("text", {
+          x: colLeft(sIdx) + GS.colWidth / 2, y: 18, "text-anchor": "middle", "font-size": 12,
+          "font-weight": NUM_STYLES[0].weight, "font-family": "-apple-system, BlinkMacSystemFont, sans-serif",
+          fill: NUM_STYLES[0].fill
+        });
+        t.textContent = (sIdx % timeSig) + 1;
+        gs.nums.appendChild(t);
+        gs.numEls.push(t);
+        gs.numState.push(0);
+      }
+      while (gs.numEls.length > slots) {
+        gs.nums.removeChild(gs.numEls.pop());
+        gs.numState.pop();
       }
 
-      // Notes and rests
+      // Boxes: playback highlight, solid (active) and dotted (next)
+      const place = (el, it) => {
+        el.setAttribute("x", colLeft(it.start) + 3);
+        el.setAttribute("width", it.dur * GS.colWidth - 6);
+      };
+      const active = items[playActive];
+      const nextEv = seq[playActive + 1];
+      const next = items[playActive + 1] || { start: total, dur: 1 };
+      place(gs.active, active);
+      place(gs.next, next);
+      const playing = playbackIdx >= 0 ? items[playbackIdx] : null;
+      if (playing) place(gs.playing, playing);
+      gs.playing.setAttribute("visibility", playing ? "visible" : "hidden");
+      gs.chevron.setAttribute("transform", `translate(${colLeft(next.start) + GS.colWidth / 2}, 0)`);
+      gs.chevron.setAttribute("visibility", !nextEv || isEmptyEvent(nextEv) ? "visible" : "hidden");
+
+      // Restyle only the beat numbers under the boxes, and those that were under them before
+      const want = {};
+      for (let b = next.start; b < next.start + next.dur; b++) want[b] = 1;
+      for (let b = active.start; b < active.start + active.dur; b++) want[b] = 2;
+      const hot = Object.keys(want).map(Number);
+      gs.hotNums.concat(hot).forEach(b => {
+        const state = want[b] || 0;
+        if (b >= gs.numEls.length || gs.numState[b] === state) return;
+        gs.numEls[b].setAttribute("fill", NUM_STYLES[state].fill);
+        gs.numEls[b].setAttribute("font-weight", NUM_STYLES[state].weight);
+        gs.numState[b] = state;
+      });
+      gs.hotNums = hot;
+
+      // Notes and rests: redraw an event only when what it shows has changed
+      while (gs.evEls.length < seq.length) {
+        const g = svgEl("g", {});
+        gs.events.appendChild(g);
+        gs.evEls.push(g);
+        gs.evKeys.push("");
+        gs.evX.push(null);
+      }
+      while (gs.evEls.length > seq.length) {
+        gs.events.removeChild(gs.evEls.pop());
+        gs.evKeys.pop();
+        gs.evX.pop();
+      }
       items.forEach((it, i) => {
         const ev = seq[i];
-        if (isEmptyEvent(ev)) return;
-        const cx = colLeft(it.start) + 30;
         const color = i === playbackIdx ? "#16a34a" : (i === playActive ? "#1d4ed8" : "#111827");
-        svg += ev.rest ? renderRest(cx, it.dur, color) : renderBeatNotes(ev.notes, cx, color, it.dur);
+        const key = isEmptyEvent(ev) ? "" : `${it.dur}|${ev.rest ? "rest" : ev.notes.join(",")}|${color}`;
+        if (gs.evKeys[i] !== key) {
+          gs.evEls[i].innerHTML = !key ? "" : (ev.rest ? renderRest(30, it.dur, color) : renderBeatNotes(ev.notes, 30, color, it.dur));
+          gs.evKeys[i] = key;
+        }
+        const x = colLeft(it.start);
+        if (gs.evX[i] !== x) {
+          gs.evEls[i].setAttribute("transform", `translate(${x}, 0)`);
+          gs.evX[i] = x;
+        }
       });
-
-      // Transparent hit areas, one per beat (drawn last so they sit on top)
-      for (let s = 0; s < slots; s++) {
-        const label = s >= next.start && s < next.start + next.dur
-          ? "Next beat"
-          : `Measure ${Math.floor(s / timeSig) + 1}, beat ${(s % timeSig) + 1}`;
-        svg += `<rect class="beat-col" data-col="${s}" x="${colLeft(s)}" y="0" width="${GS.colWidth}" height="${h}" fill="transparent"><title>${label}</title></rect>`;
-      }
-
-      svg += `</svg>`;
-      return svg;
     }
 
     function updateSeg(id, value) {
@@ -2146,6 +2262,8 @@
       updateSeg("timeSigSeg", timeSig);
       updateSeg("durSeg", curDur);
       updateSeg("entrySeg", entryMode);
+      // Changing the length only affects empty beats; this button re-lengths a written one
+      document.getElementById("applyDurBtn").disabled = isEmptyEvent(ev) || ev.dur === curDur;
       // A whole note (4 beats) cannot fit in a 3/4 measure
       document.querySelector(`#durSeg button[data-value="4"]`).disabled = timeSig === 3;
       document.getElementById("tempoValue").textContent = `${tempoBpm} BPM`;
@@ -2177,10 +2295,14 @@
       if (currentMode !== "play") return;
       const scale = getPlayScale();
       const scroller = document.getElementById("gsScroll");
-      const prevScroll = scroller.scrollLeft;
-      document.getElementById("gsHead").innerHTML = renderGrandStaffHead(scale);
-      scroller.innerHTML = renderGrandStaffBody(scale, scroller.clientWidth / scale);
-      scroller.scrollLeft = prevScroll;
+      const headKey = scale + "|" + timeSig;
+      if (gsHeadKey !== headKey) {
+        document.getElementById("gsHead").innerHTML = renderGrandStaffHead(scale);
+        gsHeadKey = headKey;
+      }
+      if (!gs || gs.svg.parentNode !== scroller) buildStaffBody(scroller);
+      updateStaffBody(scale, scroller.clientWidth / scale);
+
       const { items, total } = layoutSeq();
       if (playbackIdx >= 0 && items[playbackIdx]) {
         const p = items[playbackIdx];
@@ -2320,19 +2442,27 @@
       advanceBeat();
     }
 
-    // The chosen length applies to the active beat and to every beat entered after it
+    // The chosen length is used for every beat entered from now on. A beat that already
+    // holds notes or a rest keeps its own length (see applyDurationToBeat).
     function setDuration(d) {
       if (d === 4 && timeSig === 3) return;
-      stopPlayback();
       curDur = d;
-      seq[playActive].dur = d;
+      if (isEmptyEvent(seq[playActive])) seq[playActive].dur = d;
+      renderPlay();
+    }
+
+    // "Apply to Beat": give the written beat under the cursor the selected length
+    function applyDurationToBeat() {
+      if (isEmptyEvent(seq[playActive])) return;
+      stopPlayback();
+      seq[playActive].dur = curDur;
       renderPlay();
     }
 
     function setTimeSig(n) {
       stopPlayback();
       timeSig = n;
-      if (n === 3 && curDur === 4) curDur = 2;
+      if (n === 3 && curDur === 4) curDur = 3;   // a full 3/4 measure is a dotted half
       if (isEmptyEvent(seq[playActive])) seq[playActive].dur = curDur;
       renderPlay();
     }
@@ -2381,10 +2511,12 @@
         });
       });
 
+      // Tap on the staff: work out which beat is under the finger
       document.getElementById("gsScroll").addEventListener("click", (e) => {
-        const col = e.target.closest ? e.target.closest("[data-col]") : null;
-        if (!col) return;
-        selectBeatAt(parseInt(col.getAttribute("data-col"), 10));
+        if (!gs) return;
+        const x = (e.clientX - gs.svg.getBoundingClientRect().left) / getPlayScale();
+        const beat = Math.floor((x - GS.bodyPad) / GS.colWidth);
+        if (beat >= 0 && beat <= layoutSeq().total) selectBeatAt(beat);
       });
 
       document.getElementById("clearBeatBtn").addEventListener("click", clearActiveBeat);
@@ -2392,6 +2524,7 @@
       document.getElementById("playListenBtn").addEventListener("click", startPlayback);
       document.getElementById("stopBtn").addEventListener("click", handleStop);
       document.getElementById("restBtn").addEventListener("click", insertRest);
+      document.getElementById("applyDurBtn").addEventListener("click", applyDurationToBeat);
 
       const bindSeg = (id, handler) => {
         document.querySelectorAll(`#${id} button`).forEach(b => {
