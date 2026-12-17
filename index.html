@@ -862,6 +862,7 @@
     let poolSize = 0;               // how many challenges these filters offer in total
     let roundIsReview = false;      // the current round is the shuffled review pass
     let reviewDone = false;         // the review pass was finished: step the filters next
+    let newRoundsDone = 0;          // completed rounds of new challenges with these filters
     let roundsCompleted = 0;
     const ROUNDS_KEY = "noteFlash.roundsCompleted";
     try {
@@ -1353,6 +1354,15 @@
     // there is one shuffled review round first
     const REVIEW_FROM_LEVEL = 3;
 
+    // Level 4 pools are very large (hundreds of sharp / flat cards), so each setting gets
+    // this many rounds of new challenges, picked at random, before its review round
+    const MAX_NEW_ROUNDS_BY_LEVEL = { 4: 5 };
+
+    function newRoundCapReached() {
+      const cap = MAX_NEW_ROUNDS_BY_LEVEL[getFilters().level];
+      return !!cap && newRoundsDone >= cap;
+    }
+
     function getFilters() {
       const level = parseInt(document.getElementById("levelSelect").value, 10);
       return {
@@ -1401,6 +1411,7 @@
       seenIds = new Set();
       roundIsReview = false;
       reviewDone = false;
+      newRoundsDone = 0;
     }
 
     // A dropdown was changed by hand: start that combination from scratch
@@ -1429,7 +1440,9 @@
           applyLevelCap();
           resetProgression();
         } else {
-          reviewDone = false;   // nothing further: keep reviewing the last combination
+          // Nothing further: stay on the last combination and keep going through it
+          reviewDone = false;
+          newRoundsDone = 0;
         }
       }
       buildRound();
@@ -1438,26 +1451,26 @@
     // One line telling the player what the next round will be
     function describeNextRound() {
       const f = getFilters();
-      if (readyToAdvance()) {
+      const advancing = readyToAdvance();
+      if (advancing) {
         const next = nextFilters(f);
-        if (!next) return "Next: another shuffled review";
-        return `Next: Level ${next.level} (${LEVEL_NAMES[next.level]}) · ${CLEF_NAMES[next.clef]} · ${next.maxNotes} ${next.maxNotes === 1 ? "Note" : "Notes"}`;
+        if (next) return `Next: Level ${next.level} (${LEVEL_NAMES[next.level]}) · ${CLEF_NAMES[next.clef]} · ${next.maxNotes} ${next.maxNotes === 1 ? "Note" : "Notes"}`;
       }
       const unseen = poolSize - seenIds.size;
-      if (unseen > 0) {
+      if (unseen > 0 && (advancing || !newRoundCapReached())) {
         const fresh = Math.min(ROUND_SIZE, unseen);
         const earlier = Math.min(ROUND_SIZE, poolSize) - fresh;
         return `Next: ${fresh} new ${fresh === 1 ? "challenge" : "challenges"}` + (earlier > 0 ? ` + ${earlier} from earlier rounds` : "");
       }
-      return "Next: a shuffled review of everything at this setting";
+      return "Next: a shuffled review of this setting";
     }
 
     // Build a round of up to 10 challenges:
     // - a challenge never appears twice (only a missed one comes back, at the end of the round)
     // - if the filters offer fewer than 10, the round is just that long
     // - challenges not seen yet with these filters come first; a last batch of fewer than 10
-    //   is topped up with ones from earlier rounds; when none are left the round is a
-    //   shuffled review of the whole pool
+    //   is topped up with ones from earlier rounds; after that the round is a shuffled
+    //   review of what has been seen
     // - Level 4: 80% of the cards carry a sharp or flat, 20% are natural notes
     function buildRound() {
       const f = getFilters();
@@ -1466,8 +1479,10 @@
       const pool = filteredPool(f);
       const unseen = pool.filter(c => !seenIds.has(c.id));
       poolSize = pool.length;
-      roundIsReview = unseen.length === 0;
-      const source = roundIsReview ? pool : unseen;
+      // Review once everything has been seen, or (Level 4) after the allowed number of
+      // new rounds. A review only draws from challenges that were actually seen.
+      roundIsReview = unseen.length === 0 || newRoundCapReached();
+      const source = roundIsReview ? pool.filter(c => seenIds.has(c.id)) : unseen;
 
       const used = new Set();
       let selected;
@@ -1558,9 +1573,9 @@
     }
 
     // Note name on a white rounded background, so staff lines never run through the letters
-    function noteLabelSVG(x, cy, text, color, border) {
+    function noteLabelSVG(x, cy, text, color) {
       const w = text.length * 8.4 + 12;
-      return `<rect x="${x - 6}" y="${cy - 8}" width="${w}" height="16" rx="5" fill="#ffffff" stroke="${border}" stroke-width="1" />` +
+      return `<rect x="${x - 6}" y="${cy - 8}" width="${w}" height="16" rx="5" fill="#ffffff" />` +
         `<text x="${x}" y="${cy + 5}" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${color}">${text}</text>`;
     }
 
@@ -1634,7 +1649,7 @@
             let dy = 0;
             if (idx > 0 && steps[idx] - steps[idx - 1] === 1) dy = -4;
             else if (idx < steps.length - 1 && steps[idx + 1] - steps[idx] === 1) dy = 4;
-            labels += noteLabelSVG(labelX, cy + dy, challengeNoteLabel(challenge, idx), "#15803d", "#86efac");
+            labels += noteLabelSVG(labelX, cy + dy, challengeNoteLabel(challenge, idx), "#15803d");
           }
         });
 
@@ -1657,7 +1672,7 @@
             svg += accidentalSVG(wCx - 27, wCy, useFlat ? -1 : 1, "#dc2626");
           }
           svg += wholeNoteSVG(wCx, wCy, "#dc2626");
-          labels += noteLabelSVG(wCx + 22, wCy, wrongInfo.label, "#dc2626", "#fca5a5");
+          labels += noteLabelSVG(wCx + 22, wCy, wrongInfo.label, "#dc2626");
         }
       }
 
@@ -1711,9 +1726,11 @@
       const pct = (done / total) * 100;
       document.getElementById("progressFill").style.width = `${pct}%`;
       document.getElementById("progressText").textContent = `${done} / ${total}`;
-      document.getElementById("roundStage").textContent = roundIsReview
-        ? `Review round · all ${poolSize} seen`
-        : `${seenIds.size} of ${poolSize} seen at this setting`;
+      const newCap = MAX_NEW_ROUNDS_BY_LEVEL[getFilters().level];
+      let stage = `${seenIds.size} of ${poolSize} seen at this setting`;
+      if (roundIsReview) stage = `Review round · ${seenIds.size} seen at this setting`;
+      else if (newCap) stage = `New challenges · round ${Math.min(newRoundsDone + 1, newCap)} of ${newCap} at this setting`;
+      document.getElementById("roundStage").textContent = stage;
       document.getElementById("roundsCompletedText").textContent = `Rounds completed: ${roundsCompleted}`;
     }
 
@@ -1799,6 +1816,7 @@
             localStorage.setItem(ROUNDS_KEY, String(roundsCompleted));
           } catch (e) {}
           if (roundIsReview) reviewDone = true;
+          else newRoundsDone++;
         }
         matchedSet = new Set();
         wrongMidiOnStaff = null;
