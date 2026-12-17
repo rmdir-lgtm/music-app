@@ -950,7 +950,7 @@
           if (!noteWaves[e.data.midi]) noteWaves[e.data.midi] = new Int16Array(e.data.buf);
         };
         const midis = [];
-        for (let m = 36; m <= 79; m++) midis.push(m);
+        for (let m = READ_MIN_MIDI; m <= READ_MAX_MIDI; m++) midis.push(m);
         midis.sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));
         worker.postMessage({ midis, sampleRate: SAMPLE_RATE, seconds: NOTE_MAX_SEC });
       } catch (e) {
@@ -1027,9 +1027,25 @@
     }
 
     const SILENT_WAV = encodeWav(new Int16Array(Math.floor(SAMPLE_RATE * 0.02)));
+
+    // A silent looping <audio> element. While it plays, iOS / iPadOS treats the page as
+    // media playback, so Web Audio is still heard when the device is muted.
+    const keepAlive = new Audio();
+    keepAlive.loop = true;
+    keepAlive.setAttribute("playsinline", "true");
+    function startKeepAlive() {
+      try {
+        if (!keepAlive.src) keepAlive.src = encodeWav(new Int16Array(SAMPLE_RATE));
+        if (keepAlive.paused) {
+          const p = keepAlive.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+      } catch (e) {}
+    }
     startSynthWorker();
 
     function ensureAudioReady() {
+      startKeepAlive();
       if (!poolUnlocked) {
         poolUnlocked = true;
         audioPool.forEach(a => {
@@ -1174,12 +1190,68 @@
       }
     }
 
-    function playTone(midi, durationSec = NOTE_DURATION_SEC) {
-      playHtmlAudioNotes([midi], durationSec);
+    // ----- Web Audio path: the fast one -----
+    // Every note is loaded into the audio engine once and then simply triggered, so a key
+    // press or playback step does no encoding or decoding. Sounds can also be given an
+    // exact start time on the audio clock, which keeps playback rhythm steady.
+    const noteBuffers = {};
+    let noteBuffersCtx = null;
+
+    function getNoteBuffer(midi) {
+      if (noteBuffersCtx !== audioCtx) {
+        Object.keys(noteBuffers).forEach(k => delete noteBuffers[k]);
+        noteBuffersCtx = audioCtx;
+      }
+      if (!noteBuffers[midi]) {
+        const pcm = getNoteWave(midi);
+        const buf = audioCtx.createBuffer(1, pcm.length, SAMPLE_RATE);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < pcm.length; i++) data[i] = pcm[i] / 32768;
+        noteBuffers[midi] = buf;
+      }
+      return noteBuffers[midi];
     }
 
-    function playChord(midis, durationSec = NOTE_DURATION_SEC) {
+    // Returns false when Web Audio is not available or not running yet
+    function playWebAudio(midis, durationSec, when) {
+      try {
+        if (!audioCtx || audioCtx.state !== "running") return false;
+        const dur = Math.min(durationSec, NOTE_MAX_SEC);
+        const start = Math.max(when || 0, audioCtx.currentTime);
+        const level = 0.9 / Math.sqrt(midis.length);
+        midis.forEach(midi => {
+          const src = audioCtx.createBufferSource();
+          src.buffer = getNoteBuffer(midi);
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(level, start);
+          gain.gain.setValueAtTime(level, start + Math.max(0, dur - 0.05));
+          gain.gain.linearRampToValueAtTime(0, start + dur);   // short fade, no click at the cut-off
+          src.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start(start);
+          src.stop(start + dur + 0.02);
+          activeOscs.add(src);
+          src.onended = () => activeOscs.delete(src);
+        });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // `when` (optional) is a time on the audio clock; without it the sound starts now.
+    // Falls back to the <audio> element pool when Web Audio cannot be used.
+    function playNotes(midis, durationSec, when) {
+      if (playWebAudio(midis, durationSec, when)) return;
       playHtmlAudioNotes(midis, durationSec);
+    }
+
+    function playTone(midi, durationSec = NOTE_DURATION_SEC) {
+      playNotes([midi], durationSec);
+    }
+
+    function playChord(midis, durationSec = NOTE_DURATION_SEC, when) {
+      playNotes(midis, durationSec, when);
     }
 
     function stopScheduledAudio() {
@@ -1485,13 +1557,20 @@
         : `<text x="${x}" y="${cy + 6}" text-anchor="middle" font-size="27" font-weight="700" font-family="serif" fill="${color}">♭</text>`;
     }
 
+    // Note name on a white rounded background, so staff lines never run through the letters
+    function noteLabelSVG(x, cy, text, color, border) {
+      const w = text.length * 8.4 + 12;
+      return `<rect x="${x - 6}" y="${cy - 8}" width="${w}" height="16" rx="5" fill="#ffffff" stroke="${border}" stroke-width="1" />` +
+        `<text x="${x}" y="${cy + 5}" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${color}">${text}</text>`;
+    }
+
     // Grand staff for one Read challenge. `matched` is the Set of MIDI notes already found.
     function renderStaffSVG(challenge, matched, wrongMidi = null) {
       const stepHeight = RS.stepHeight;
       const isClefQuestion = challenge.type === "clef";
       const bottomOf = clef => (clef === "treble" ? RS.trebleBottom : RS.bassBottom);
       const clefColor = clef => (!isClefQuestion ? "#111827" : (clef === challenge.clef ? "#2563eb" : "#d1d5db"));
-      const labelFont = `font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif"`;
+      let labels = "";   // drawn last so they sit on top of lines and note heads
 
       let svg = `<svg class="staff-svg" viewBox="0 0 ${RS.width} ${RS.height}" xmlns="http://www.w3.org/2000/svg">`;
 
@@ -1555,7 +1634,7 @@
             let dy = 0;
             if (idx > 0 && steps[idx] - steps[idx - 1] === 1) dy = -4;
             else if (idx < steps.length - 1 && steps[idx + 1] - steps[idx] === 1) dy = 4;
-            svg += `<text x="${labelX}" y="${cy + 5 + dy}" font-size="15" ${labelFont} fill="#15803d">${challengeNoteLabel(challenge, idx)}</text>`;
+            labels += noteLabelSVG(labelX, cy + dy, challengeNoteLabel(challenge, idx), "#15803d", "#86efac");
           }
         });
 
@@ -1578,10 +1657,11 @@
             svg += accidentalSVG(wCx - 27, wCy, useFlat ? -1 : 1, "#dc2626");
           }
           svg += wholeNoteSVG(wCx, wCy, "#dc2626");
-          svg += `<text x="${wCx + 19}" y="${wCy + 5}" font-size="15" ${labelFont} fill="#dc2626">${wrongInfo.label}</text>`;
+          labels += noteLabelSVG(wCx + 22, wCy, wrongInfo.label, "#dc2626", "#fca5a5");
         }
       }
 
+      svg += labels;
       svg += `</svg>`;
       return svg;
     }
@@ -2337,6 +2417,10 @@
       if (last < 0) return;
       const { items } = layoutSeq();
       let nextAt = performance.now();
+      // With Web Audio each sound is booked slightly ahead on the audio clock, so a late
+      // screen update cannot disturb the rhythm
+      const onClock = !!audioCtx && audioCtx.state === "running";
+      let soundAt = onClock ? audioCtx.currentTime + 0.06 : 0;
       const step = (i) => {
         if (i > last) {
           playbackTimer = null;
@@ -2350,10 +2434,11 @@
         const lenSec = items[i].dur * 60 / tempoBpm;
         if (!ev.rest && ev.notes.length) {
           const soundSec = Math.round(Math.min(4.5, Math.max(0.45, lenSec * 1.1 + 0.1)) * 20) / 20;
-          playChord(ev.notes, soundSec);
+          playChord(ev.notes, soundSec, onClock ? soundAt : undefined);
         }
         renderPlay();
         nextAt += lenSec * 1000;
+        soundAt += lenSec;
         playbackTimer = setTimeout(() => step(i + 1), Math.max(0, nextAt - performance.now()));
       };
       step(0);
@@ -2503,7 +2588,7 @@
     }
 
     function initPlayMode() {
-      document.getElementById("playKeyboardArea").innerHTML = buildKeyboardHTML("playKeyboard");
+      document.getElementById("playKeyboardArea").innerHTML = buildKeyboardHTML("playKeyboard", READ_MIN_MIDI, READ_MAX_MIDI);
       document.querySelectorAll("#playKeyboard [data-midi]").forEach(keyEl => {
         keyEl.addEventListener("pointerdown", (e) => {
           e.preventDefault();
