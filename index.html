@@ -1,0 +1,1775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Note Flash" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>Music Note Flashcards</title>
+  <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Music%20Note%20Flashcards%22%2C%22short_name%22%3A%22Note%20Flash%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23ffffff%22%2C%22theme_color%22%3A%22%23ffffff%22%7D" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #111827;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      height: 100%;
+    }
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 12px;
+    }
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #111827;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .control-group label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #6b7280;
+    }
+    select, button.btn {
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: #111827;
+      background: #f9fafb;
+      border: 1.5px solid #d1d5db;
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      outline: none;
+    }
+    select:focus, button.btn:active {
+      border-color: #2563eb;
+    }
+    button.btn-primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    button.btn-primary:active {
+      background: #1d4ed8;
+    }
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .progress-track {
+      flex: 1;
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #16a34a;
+      transition: width 0.25s ease;
+    }
+    .progress-text {
+      font-size: 14px;
+      font-weight: 700;
+      color: #374151;
+      min-width: 58px;
+      text-align: right;
+    }
+    .card {
+      background: #ffffff;
+      border: 2px solid #e5e7eb;
+      border-radius: 18px;
+      padding: 18px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+      flex: 1;
+      min-height: 250px;
+    }
+    .card-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .prompt-text {
+      font-size: 16px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .listen-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1.5px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .listen-btn:active {
+      background: #dbeafe;
+    }
+    .staff-box {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    svg.staff-svg {
+      width: 100%;
+      height: auto;
+      max-height: 215px;
+      overflow: visible;
+    }
+    .status-banner {
+      min-height: 24px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #16a34a;
+      text-align: center;
+    }
+    .status-banner.error {
+      color: #dc2626;
+    }
+    .clef-choices {
+      display: flex;
+      gap: 18px;
+      justify-content: center;
+      width: 100%;
+      padding: 14px 0 6px;
+    }
+    .clef-btn {
+      flex: 1;
+      max-width: 240px;
+      padding: 18px 20px;
+      font-size: 18px;
+      font-weight: 700;
+      border-radius: 14px;
+      border: 2px solid #d1d5db;
+      background: #ffffff;
+      color: #111827;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .clef-btn.correct {
+      background: #16a34a;
+      border-color: #15803d;
+      color: #ffffff;
+    }
+    .clef-btn.wrong {
+      background: #dc2626;
+      border-color: #b91c1c;
+      color: #ffffff;
+    }
+    .keyboard-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .keyboard {
+      position: relative;
+      height: 175px;
+      min-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 2px solid #1f2937;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .white-keys {
+      display: flex;
+      width: 100%;
+      height: 100%;
+    }
+    .white-key {
+      flex: 1;
+      height: 100%;
+      background: #ffffff;
+      border-right: 1.5px solid #9ca3af;
+      position: relative;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 12px;
+      transition: background-color 0.1s ease;
+    }
+    .white-key:last-child {
+      border-right: none;
+    }
+    .white-key.correct {
+      background: #22c55e !important;
+    }
+    .white-key.wrong {
+      background: #ef4444 !important;
+    }
+    .middle-c-star {
+      font-size: 20px;
+      line-height: 1;
+      color: #111827;
+      pointer-events: none;
+    }
+    .white-key.correct .middle-c-star,
+    .white-key.wrong .middle-c-star {
+      color: #ffffff;
+    }
+    .black-key {
+      position: absolute;
+      top: 0;
+      height: 60%;
+      background: #111827;
+      border: 1.5px solid #000000;
+      border-top: none;
+      border-radius: 0 0 7px 7px;
+      z-index: 2;
+      cursor: pointer;
+      transition: background-color 0.1s ease;
+    }
+    .black-key.correct {
+      background: #16a34a !important;
+    }
+    .black-key.wrong {
+      background: #dc2626 !important;
+    }
+    .complete-screen {
+      text-align: center;
+      padding: 24px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .complete-screen h2 {
+      margin: 0;
+      font-size: 26px;
+      color: #111827;
+    }
+    .complete-screen p {
+      margin: 0;
+      font-size: 16px;
+      color: #4b5563;
+    }
+    button.btn:disabled, .listen-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .mode-tabs {
+      display: inline-flex;
+      background: #f3f4f6;
+      border: 1.5px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .mode-tab {
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      background: transparent;
+      color: #6b7280;
+      padding: 7px 20px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    .mode-tab[aria-selected="true"] {
+      background: #ffffff;
+      color: #111827;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+    body[data-mode="play"] .read-only {
+      display: none !important;
+    }
+    body:not([data-mode="play"]) .play-only {
+      display: none !important;
+    }
+    .play-view {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      flex: 1;
+    }
+    .card.play-card {
+      flex: 0 0 auto;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 10px;
+      min-height: 0;
+    }
+    .play-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .beat-status {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #374151;
+      min-height: 30px;
+    }
+    .beat-status .beat-num {
+      font-weight: 800;
+      color: #1d4ed8;
+      margin-right: 4px;
+    }
+    .beat-status .note-chip {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .beat-status .empty-text {
+      color: #9ca3af;
+      font-weight: 500;
+    }
+    .play-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .play-actions .btn {
+      padding: 7px 12px;
+    }
+    .grand-staff {
+      display: flex;
+      align-items: flex-start;
+      width: 100%;
+    }
+    .grand-staff-head {
+      flex: none;
+    }
+    .grand-staff-scroll {
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+    }
+    .grand-staff svg {
+      display: block;
+    }
+    .beat-col {
+      cursor: pointer;
+    }
+    .play-hint {
+      font-size: 13px;
+      color: #6b7280;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .white-key.selected {
+      background: #bfdbfe;
+    }
+    .black-key.selected {
+      background: #2563eb;
+    }
+    .white-key.pressed {
+      background: #93c5fd !important;
+    }
+    .black-key.pressed {
+      background: #1e40af !important;
+    }
+    @media (max-width: 720px) {
+      .keyboard {
+        height: 155px;
+      }
+      .app {
+        padding: 12px 14px 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top-bar">
+      <div class="title-wrap">
+        <div class="title">Music Notes</div>
+        <div class="mode-tabs" role="tablist" aria-label="Mode">
+          <button class="mode-tab" id="tabRead" role="tab" type="button" data-mode="read" aria-selected="true">Read</button>
+          <button class="mode-tab" id="tabPlay" role="tab" type="button" data-mode="play" aria-selected="false">Play</button>
+        </div>
+      </div>
+      <div class="controls read-only">
+        <div class="control-group">
+          <label for="levelSelect">Levels</label>
+          <select id="levelSelect">
+            <option value="1">1. Clefs &amp; Landmarks</option>
+            <option value="2">2. Anchor Notes</option>
+            <option value="3">3. Two-Note Intervals</option>
+            <option value="4" selected>4. Three-Note Chords</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="clefSelect">Clef Focus</label>
+          <select id="clefSelect">
+            <option value="treble">Treble</option>
+            <option value="bass">Bass</option>
+            <option value="all" selected>All</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="maxNotesSelect">Max Note Count</label>
+          <select id="maxNotesSelect">
+            <option value="1">1 Note</option>
+            <option value="2">2 Notes</option>
+            <option value="3" selected>3 Notes</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>&nbsp;</label>
+          <button id="newRoundBtn" class="btn">New Round</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="progress-wrap read-only">
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+      <div id="progressText" class="progress-text">0 / 10</div>
+    </div>
+
+    <div class="card read-only" id="cardArea">
+      <div class="card-header">
+        <div id="promptText" class="prompt-text">Identify the notes from lowest to highest</div>
+        <button id="listenBtn" class="listen-btn" type="button">🔊 Listen</button>
+      </div>
+      <div class="staff-box" id="staffBox"></div>
+      <div class="status-banner" id="statusBanner"></div>
+    </div>
+
+    <div id="inputArea" class="read-only"></div>
+
+    <div class="play-view play-only" id="playView">
+      <div class="card play-card">
+        <div class="play-header">
+          <div class="beat-status" id="beatStatus"></div>
+          <div class="play-actions">
+            <button id="clearBeatBtn" class="btn" type="button">Clear Beat</button>
+            <button id="restartBtn" class="btn" type="button">Restart</button>
+            <button id="playListenBtn" class="listen-btn" type="button">🔊 Listen</button>
+          </div>
+        </div>
+        <div class="grand-staff">
+          <div class="grand-staff-head" id="gsHead"></div>
+          <div class="grand-staff-scroll" id="gsScroll"></div>
+        </div>
+        <div class="play-hint">Tap piano keys to stack notes on the solid beat · tap a note again to remove it · tap the dotted box (or press →) for the next beat</div>
+      </div>
+      <div id="playKeyboardArea"></div>
+    </div>
+  </div>
+
+  <script>
+    // Touch icon generation for iPad Add to Home Screen
+    (function createAppleTouchIcon() {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 180;
+        c.height = 180;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(0, 0, 180, 180);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 96px serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("𝄞", 90, 95);
+        const link = document.createElement("link");
+        link.rel = "apple-touch-icon";
+        link.href = c.toDataURL("image/png");
+        document.head.appendChild(link);
+      } catch (e) {}
+    })();
+
+    const NOTE_INFO = {
+      48: { midi: 48, name: "C3", label: "Bass C", freq: 130.81, bassStep: 3 },
+      50: { midi: 50, name: "D3", label: "D",      freq: 146.83, bassStep: 4 },
+      52: { midi: 52, name: "E3", label: "E",      freq: 164.81, bassStep: 5 },
+      53: { midi: 53, name: "F3", label: "F",      freq: 174.61, bassStep: 6 },
+      55: { midi: 55, name: "G3", label: "G",      freq: 196.00, bassStep: 7 },
+      57: { midi: 57, name: "A3", label: "A",      freq: 220.00, bassStep: 8 },
+      60: { midi: 60, name: "C4", label: "Middle C", freq: 261.63, trebleStep: -2, bassStep: 10 },
+      62: { midi: 62, name: "D4", label: "D",        freq: 293.66, trebleStep: -1 },
+      64: { midi: 64, name: "E4", label: "E",        freq: 329.63, trebleStep: 0 },
+      65: { midi: 65, name: "F4", label: "F",        freq: 349.23, trebleStep: 1 },
+      67: { midi: 67, name: "G4", label: "G",        freq: 392.00, trebleStep: 2 },
+      69: { midi: 69, name: "A4", label: "A",        freq: 440.00, trebleStep: 3 },
+      72: { midi: 72, name: "C5", label: "Treble C", freq: 523.25, trebleStep: 5 }
+    };
+
+    // Convert any MIDI key (C2=36 .. G5=79) to its diatonic staff step & accidental for wrong-note visualization
+    function getWrongNoteStaffInfo(midi, clef) {
+      const pc = midi % 12;
+      const octave = Math.floor(midi / 12) - 1;
+      // Map pitch class to diatonic letter index (C=0, D=1, E=2, F=3, G=4, A=5, B=6) and sharp flag
+      const pcMap = [
+        { letterIdx: 0, letter: "C", sharp: false },
+        { letterIdx: 0, letter: "C", sharp: true  },
+        { letterIdx: 1, letter: "D", sharp: false },
+        { letterIdx: 1, letter: "D", sharp: true  },
+        { letterIdx: 2, letter: "E", sharp: false },
+        { letterIdx: 3, letter: "F", sharp: false },
+        { letterIdx: 3, letter: "F", sharp: true  },
+        { letterIdx: 4, letter: "G", sharp: false },
+        { letterIdx: 4, letter: "G", sharp: true  },
+        { letterIdx: 5, letter: "A", sharp: false },
+        { letterIdx: 5, letter: "A", sharp: true  },
+        { letterIdx: 6, letter: "B", sharp: false }
+      ];
+      const info = pcMap[pc];
+      // Diatonic step relative to C4: C4 is 0
+      const diatonicFromC4 = (octave - 4) * 7 + info.letterIdx;
+      // Treble bottom line is E4 (+2 above C4), so trebleStep = diatonicFromC4 - 2
+      // Bass bottom line is G2 (-10 below C4), so bassStep = diatonicFromC4 + 10
+      const step = clef === "treble" ? diatonicFromC4 - 2 : diatonicFromC4 + 10;
+
+      let label = info.letter + (info.sharp ? "♯" : "");
+      if (!info.sharp) {
+        if (midi === 60) label = "Middle C";
+        else if (midi === 48) label = "Bass C";
+        else if (midi === 72) label = "Treble C";
+      }
+      return { step, sharp: info.sharp, label };
+    }
+
+    // Sub-level ordering tags:
+    // subOrder 1: Clef reading
+    // subOrder 2: Landmark Cs
+    // subOrder 3: Anchor notes
+    // subOrder 4: Two-note intervals
+    // subOrder 5: Three-note chords
+    const ALL_CHALLENGES = [
+      // Level 1a: Clefs (subOrder 1)
+      { id: "clef_treble", type: "clef", level: 1, subOrder: 1, clef: "treble", noteCount: 0, answer: "treble" },
+      { id: "clef_bass",   type: "clef", level: 1, subOrder: 1, clef: "bass",   noteCount: 0, answer: "bass" },
+
+      // Level 1b: Landmark Cs (subOrder 2)
+      { id: "t_c4", type: "notes", level: 1, subOrder: 2, clef: "treble", noteCount: 1, notes: [60] },
+      { id: "t_c5", type: "notes", level: 1, subOrder: 2, clef: "treble", noteCount: 1, notes: [72] },
+      { id: "b_c4", type: "notes", level: 1, subOrder: 2, clef: "bass",   noteCount: 1, notes: [60] },
+      { id: "b_c3", type: "notes", level: 1, subOrder: 2, clef: "bass",   noteCount: 1, notes: [48] },
+
+      // Level 2: Anchor Notes (subOrder 3)
+      { id: "t_d4", type: "notes", level: 2, subOrder: 3, clef: "treble", noteCount: 1, notes: [62] },
+      { id: "t_e4", type: "notes", level: 2, subOrder: 3, clef: "treble", noteCount: 1, notes: [64] },
+      { id: "t_f4", type: "notes", level: 2, subOrder: 3, clef: "treble", noteCount: 1, notes: [65] },
+      { id: "t_g4", type: "notes", level: 2, subOrder: 3, clef: "treble", noteCount: 1, notes: [67] },
+      { id: "t_a4", type: "notes", level: 2, subOrder: 3, clef: "treble", noteCount: 1, notes: [69] },
+
+      { id: "b_d3", type: "notes", level: 2, subOrder: 3, clef: "bass", noteCount: 1, notes: [50] },
+      { id: "b_e3", type: "notes", level: 2, subOrder: 3, clef: "bass", noteCount: 1, notes: [52] },
+      { id: "b_f3", type: "notes", level: 2, subOrder: 3, clef: "bass", noteCount: 1, notes: [53] },
+      { id: "b_g3", type: "notes", level: 2, subOrder: 3, clef: "bass", noteCount: 1, notes: [55] },
+      { id: "b_a3", type: "notes", level: 2, subOrder: 3, clef: "bass", noteCount: 1, notes: [57] },
+
+      // Level 3: Two-Note Intervals (subOrder 4)
+      { id: "t_ce", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [60, 64] },
+      { id: "t_eg", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [64, 67] },
+      { id: "t_cg", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [60, 67] },
+      { id: "t_df", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [62, 65] },
+      { id: "t_fa", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [65, 69] },
+      { id: "t_da", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [62, 69] },
+      { id: "t_cf", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [60, 65] },
+      { id: "t_dg", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [62, 67] },
+      { id: "t_ea", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [64, 69] },
+      { id: "t_ca", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [60, 69] },
+      { id: "t_cd", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [60, 62] },
+      { id: "t_de", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [62, 64] },
+      { id: "t_ef", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [64, 65] },
+      { id: "t_fg", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [65, 67] },
+      { id: "t_ga", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [67, 69] },
+      { id: "t_gc5", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [67, 72] },
+      { id: "t_ac5", type: "notes", level: 3, subOrder: 4, clef: "treble", noteCount: 2, notes: [69, 72] },
+
+      { id: "b_ce", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [48, 52] },
+      { id: "b_eg", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [52, 55] },
+      { id: "b_cg", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [48, 55] },
+      { id: "b_df", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [50, 53] },
+      { id: "b_fa", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [53, 57] },
+      { id: "b_da", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [50, 57] },
+      { id: "b_cf", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [48, 53] },
+      { id: "b_dg", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [50, 55] },
+      { id: "b_ea", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [52, 57] },
+      { id: "b_ca", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [48, 57] },
+      { id: "b_cd", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [48, 50] },
+      { id: "b_de", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [50, 52] },
+      { id: "b_ef", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [52, 53] },
+      { id: "b_fg", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [53, 55] },
+      { id: "b_ga", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [55, 57] },
+      { id: "b_gc4", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [55, 60] },
+      { id: "b_ac4", type: "notes", level: 3, subOrder: 4, clef: "bass", noteCount: 2, notes: [57, 60] },
+
+      // Level 4: Three-Note Chords & Spaced Shapes (subOrder 5)
+      { id: "t_ceg", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [60, 64, 67] },
+      { id: "t_dfa", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [62, 65, 69] },
+      { id: "t_cfa", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [60, 65, 69] },
+      { id: "t_cfg", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [60, 65, 67] },
+      { id: "t_cef", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [60, 64, 65] },
+      { id: "t_cga", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [60, 67, 69] },
+      { id: "t_dga", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [62, 67, 69] },
+      { id: "t_egc5", type: "notes", level: 4, subOrder: 5, clef: "treble", noteCount: 3, notes: [64, 67, 72] },
+
+      { id: "b_ceg", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [48, 52, 55] },
+      { id: "b_dfa", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [50, 53, 57] },
+      { id: "b_cfa", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [48, 53, 57] },
+      { id: "b_cfg", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [48, 53, 55] },
+      { id: "b_cef", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [48, 52, 53] },
+      { id: "b_cga", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [48, 55, 57] },
+      { id: "b_dga", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [50, 55, 57] },
+      { id: "b_egc4", type: "notes", level: 4, subOrder: 5, clef: "bass", noteCount: 3, notes: [52, 55, 60] }
+    ];
+
+    let roundChallenges = [];
+    let currentIndex = 0;
+    let matchedCount = 0;
+    let wrongMidiOnStaff = null;
+    let wrongNoteTimer = null;
+    let currentChallengeHadError = false;
+    let reQueuedIds = new Set();
+    let isTransitioning = false;
+    let transitionTimer = null;
+    let audioTimers = [];
+    let audioCtx = null;
+
+    const ROUND_SIZE = 10;
+    const SUCCESS_DELAY_MS = 2000;
+    const WRONG_NOTE_DURATION_MS = 2000;
+    const NOTE_DURATION_SEC = 2.0;
+    const CHORD_REPEAT_COUNT = 3;
+    const CHORD_REPEAT_INTERVAL_SEC = 1.0;
+
+    // Persistent iPadOS/iOS Audio Engine
+    const wavCache = {};
+    const AUDIO_POOL_SIZE = 6;
+    const audioPool = [];
+    let poolIndex = 0;
+    let poolUnlocked = false;
+
+    for (let i = 0; i < AUDIO_POOL_SIZE; i++) {
+      const a = new Audio();
+      a.setAttribute("playsinline", "true");
+      a.preload = "auto";
+      audioPool.push(a);
+    }
+
+    function midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function buildWavDataUri(midis, durationSec) {
+      const key = midis.join(",") + "_" + durationSec;
+      if (wavCache[key]) return wavCache[key];
+
+      const sampleRate = 22050;
+      const numSamples = Math.floor(sampleRate * durationSec);
+      const dataSize = numSamples * 2;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+
+      function writeStr(offset, str) {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      }
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataSize, true);
+
+      const freqs = midis.map(midiToFreq);
+      const count = freqs.length;
+
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        const attack = Math.min(1, t / 0.02);
+        const decay = Math.exp(-1.6 * t);
+        const env = attack * decay;
+
+        let sample = 0;
+        for (let f = 0; f < count; f++) {
+          const w = 2 * Math.PI * freqs[f] * t;
+          sample += Math.sin(w) + 0.35 * Math.sin(2 * w) + 0.12 * Math.sin(3 * w);
+        }
+        sample = (sample / (count * 1.5)) * env * 0.65;
+        const clamped = Math.max(-1, Math.min(1, sample));
+        view.setInt16(44 + i * 2, clamped * 32767, true);
+      }
+
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      const chunkSize = 8192;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      const uri = "data:audio/wav;base64," + btoa(binary);
+      wavCache[key] = uri;
+      return uri;
+    }
+
+    const SILENT_WAV = buildWavDataUri([60], 0.02);
+
+    function ensureAudioReady() {
+      if (!poolUnlocked) {
+        poolUnlocked = true;
+        audioPool.forEach(a => {
+          try {
+            if (!a.src) {
+              a.src = SILENT_WAV;
+              a.volume = 0.001;
+              const p = a.play();
+              if (p && p.then) {
+                p.then(() => {
+                  a.pause();
+                  a.currentTime = 0;
+                  a.volume = 1.0;
+                }).catch(() => {
+                  a.volume = 1.0;
+                });
+              } else {
+                a.volume = 1.0;
+              }
+            }
+          } catch (e) {}
+        });
+      }
+
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          if (!audioCtx || audioCtx.state === "closed") {
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === "suspended" || audioCtx.state === "interrupted") {
+            audioCtx.resume().catch(() => {});
+          }
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        poolUnlocked = false;
+        stopScheduledAudio();
+        if (typeof stopPlayback === "function" && stopPlayback()) renderPlay();
+        ensureAudioReady();
+      }
+    });
+    window.addEventListener("pageshow", () => {
+      poolUnlocked = false;
+      ensureAudioReady();
+    });
+    window.addEventListener("focus", () => {
+      poolUnlocked = false;
+      ensureAudioReady();
+    });
+    document.addEventListener("touchstart", ensureAudioReady, { passive: true });
+    document.addEventListener("pointerdown", ensureAudioReady, { passive: true });
+
+    function playWebAudioFallback(midis, durationSec) {
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+        if (!audioCtx || audioCtx.state === "closed") {
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state !== "running") {
+          audioCtx.resume().catch(() => {});
+        }
+        const now = audioCtx.currentTime;
+        const count = midis.length;
+        midis.forEach(midi => {
+          const freq = midiToFreq(midi);
+          const osc1 = audioCtx.createOscillator();
+          const osc2 = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const osc2Gain = audioCtx.createGain();
+
+          osc1.type = "triangle";
+          osc2.type = "sine";
+          osc1.frequency.setValueAtTime(freq, now);
+          osc2.frequency.setValueAtTime(freq * 2, now);
+          osc2Gain.gain.setValueAtTime(0.18, now);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.24 / Math.sqrt(count), now + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+          osc1.connect(gain);
+          osc2.connect(osc2Gain);
+          osc2Gain.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc1.start(now);
+          osc2.start(now);
+          osc1.stop(now + durationSec + 0.05);
+          osc2.stop(now + durationSec + 0.05);
+        });
+      } catch (e) {}
+    }
+
+    function playHtmlAudioNotes(midis, durationSec) {
+      const uri = buildWavDataUri(midis, durationSec);
+      const a = audioPool[poolIndex];
+      poolIndex = (poolIndex + 1) % AUDIO_POOL_SIZE;
+
+      try {
+        a.pause();
+        a.volume = 1.0;
+        a.src = uri;
+        a.currentTime = 0;
+        const playPromise = a.play();
+        if (playPromise && playPromise.catch) {
+          playPromise.catch(() => {
+            playWebAudioFallback(midis, durationSec);
+          });
+        }
+      } catch (e) {
+        playWebAudioFallback(midis, durationSec);
+      }
+    }
+
+    function playTone(midi, durationSec = NOTE_DURATION_SEC) {
+      playHtmlAudioNotes([midi], durationSec);
+    }
+
+    function playChord(midis, durationSec = NOTE_DURATION_SEC) {
+      playHtmlAudioNotes(midis, durationSec);
+    }
+
+    function stopScheduledAudio() {
+      audioTimers.forEach(t => clearTimeout(t));
+      audioTimers = [];
+    }
+
+    function playCurrentChallengeAudio() {
+      ensureAudioReady();
+      stopScheduledAudio();
+      const ch = roundChallenges[currentIndex];
+      if (!ch) return;
+
+      if (ch.type === "clef") {
+        const landmarkMidi = ch.clef === "treble" ? 72 : 48;
+        playTone(landmarkMidi, NOTE_DURATION_SEC);
+        return;
+      }
+
+      const notes = ch.notes;
+      if (notes.length === 1) {
+        playTone(notes[0], NOTE_DURATION_SEC);
+      } else {
+        playChord(notes, NOTE_DURATION_SEC);
+        for (let r = 1; r < CHORD_REPEAT_COUNT; r++) {
+          const timer = setTimeout(() => {
+            playChord(notes, NOTE_DURATION_SEC);
+          }, r * CHORD_REPEAT_INTERVAL_SEC * 1000);
+          audioTimers.push(timer);
+        }
+      }
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    // Pick unique items without duplicates; only wraps if pool is strictly smaller than count
+    function pickUnique(pool, count, excludeIds = new Set()) {
+      if (pool.length === 0 || count <= 0) return [];
+      const fresh = shuffle(pool.filter(c => !excludeIds.has(c.id)));
+      const picked = fresh.slice(0, count);
+      if (picked.length < count) {
+        // Only if unique pool wasn't large enough, fill without back-to-back repeats
+        const fallback = shuffle(pool);
+        for (let i = 0; picked.length < count && i < fallback.length * 3; i++) {
+          const cand = fallback[i % fallback.length];
+          if (picked.length === 0 || picked[picked.length - 1].id !== cand.id) {
+            picked.push(cand);
+          }
+        }
+      }
+      return picked;
+    }
+
+    // Build 10-challenge round:
+    // - No duplicate challenges initially (and never back-to-back)
+    // - Ordered progressively:
+    //   1. Clefs (subOrder 1)
+    //   2. Landmark Cs (subOrder 2)
+    //   3. Anchor notes (subOrder 3)
+    //   4. Two-note intervals & Three-note chords (subOrder 4 & 5 shuffled together)
+    function buildRound() {
+      const maxLevel = parseInt(document.getElementById("levelSelect").value, 10);
+      const clefFilter = document.getElementById("clefSelect").value;
+      const maxNotes = parseInt(document.getElementById("maxNotesSelect").value, 10);
+
+      const pool = ALL_CHALLENGES.filter(c => {
+        if (c.level > maxLevel) return false;
+        if (clefFilter !== "all" && c.clef !== clefFilter) return false;
+        if (c.noteCount > maxNotes) return false;
+        return true;
+      });
+
+      const oneNotePool = pool.filter(c => c.noteCount <= 1);
+      const twoNotePool = pool.filter(c => c.noteCount === 2);
+      const threeNotePool = pool.filter(c => c.noteCount === 3);
+
+      let selected = [];
+
+      if (maxNotes === 1 || (twoNotePool.length === 0 && threeNotePool.length === 0)) {
+        selected = pickUnique(oneNotePool, ROUND_SIZE);
+      } else if (maxNotes === 2 || threeNotePool.length === 0) {
+        // Target: 6 two-note + 4 one-note (all unique)
+        const twoCount = Math.min(6, ROUND_SIZE);
+        const twoPicked = pickUnique(twoNotePool, twoCount);
+        const onePicked = pickUnique(oneNotePool, ROUND_SIZE - twoPicked.length);
+        selected = [...onePicked, ...twoPicked];
+      } else {
+        // maxNotes === 3: Target 5 three-note + 3 two-note + 2 one-note (all unique)
+        const threePicked = pickUnique(threeNotePool, 5);
+        const twoPicked = pickUnique(twoNotePool, 3);
+        const onePicked = pickUnique(oneNotePool, ROUND_SIZE - threePicked.length - twoPicked.length);
+        selected = [...onePicked, ...twoPicked, ...threePicked];
+      }
+
+      if (selected.length < ROUND_SIZE && pool.length > 0) {
+        const usedIds = new Set(selected.map(c => c.id));
+        selected = selected.concat(pickUnique(pool, ROUND_SIZE - selected.length, usedIds));
+      }
+
+      // Separate into progression tiers:
+      // Tier 1: Clefs (subOrder 1)
+      // Tier 2: Landmarks (subOrder 2)
+      // Tier 3: Anchors (subOrder 3)
+      // Tier 4: Multi-note intervals & chords (subOrder >= 4)
+      const clefs = shuffle(selected.filter(c => c.subOrder === 1));
+      const landmarks = shuffle(selected.filter(c => c.subOrder === 2));
+      const anchors = shuffle(selected.filter(c => c.subOrder === 3));
+      const multiNotes = shuffle(selected.filter(c => c.subOrder >= 4));
+
+      const ordered = [...clefs, ...landmarks, ...anchors, ...multiNotes];
+
+      // Guarantee no back-to-back identical challenges
+      for (let i = 1; i < ordered.length; i++) {
+        if (ordered[i].id === ordered[i - 1].id) {
+          for (let j = i + 1; j < ordered.length; j++) {
+            if (ordered[j].id !== ordered[i - 1].id) {
+              [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+              break;
+            }
+          }
+        }
+      }
+
+      roundChallenges = ordered;
+      currentIndex = 0;
+      matchedCount = 0;
+      wrongMidiOnStaff = null;
+      currentChallengeHadError = false;
+      reQueuedIds = new Set();
+      isTransitioning = false;
+      if (wrongNoteTimer) clearTimeout(wrongNoteTimer);
+      if (transitionTimer) clearTimeout(transitionTimer);
+      stopScheduledAudio();
+      render();
+    }
+
+    // Helper to draw ledger lines for any step above or below the 5-line staff
+    function renderLedgerLines(cx, step, stepHeight, staffBottom, strokeColor, halfWidth = 21) {
+      let lines = "";
+      // Below staff: step <= -2 (even steps: -2, -4, -6, ...)
+      if (step <= -2) {
+        for (let s = -2; s >= step; s -= 2) {
+          const ly = staffBottom - s * stepHeight;
+          lines += `<line x1="${cx - halfWidth}" y1="${ly}" x2="${cx + halfWidth}" y2="${ly}" stroke="${strokeColor}" stroke-width="2.2" />`;
+        }
+      }
+      // Above staff: step >= 10 (even steps: 10, 12, 14, ...)
+      if (step >= 10) {
+        for (let s = 10; s <= step; s += 2) {
+          const ly = staffBottom - s * stepHeight;
+          lines += `<line x1="${cx - halfWidth}" y1="${ly}" x2="${cx + halfWidth}" y2="${ly}" stroke="${strokeColor}" stroke-width="2.2" />`;
+        }
+      }
+      return lines;
+    }
+
+    function renderStaffSVG(challenge, currentMatchedCount, wrongMidi = null) {
+      const width = 460;
+      const height = 215;
+      const staffTop = 68;
+      const lineSpacing = 18;
+      const stepHeight = lineSpacing / 2;
+      const staffBottom = staffTop + 4 * lineSpacing;
+      const staffLeft = 55;
+      const staffRight = 415;
+
+      let svg = `<svg class="staff-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`;
+
+      for (let i = 0; i < 5; i++) {
+        const y = staffTop + i * lineSpacing;
+        svg += `<line x1="${staffLeft}" y1="${y}" x2="${staffRight}" y2="${y}" stroke="#111827" stroke-width="2" />`;
+      }
+
+      if (challenge.clef === "treble") {
+        svg += `<text x="72" y="${staffBottom + 6}" font-size="116" font-family="serif" fill="#111827">𝄞</text>`;
+      } else {
+        svg += `<text x="72" y="${staffBottom - 14}" font-size="88" font-family="serif" fill="#111827">𝄢</text>`;
+      }
+
+      if (challenge.type === "notes") {
+        const baseX = 235;
+        const notes = challenge.notes;
+
+        const steps = notes.map(midi => {
+          const info = NOTE_INFO[midi];
+          return challenge.clef === "treble" ? info.trebleStep : info.bassStep;
+        });
+
+        const xOffsets = notes.map(() => 0);
+        for (let i = 1; i < steps.length; i++) {
+          if (steps[i] - steps[i - 1] === 1 && xOffsets[i - 1] === 0) {
+            xOffsets[i] = 24;
+          }
+        }
+
+        notes.forEach((midi, idx) => {
+          const info = NOTE_INFO[midi];
+          const step = steps[idx];
+          const cy = staffBottom - step * stepHeight;
+          const cx = baseX + xOffsets[idx];
+          const isMatched = idx < currentMatchedCount;
+
+          svg += renderLedgerLines(cx, step, stepHeight, staffBottom, "#111827");
+
+          const fillColor = isMatched ? "#16a34a" : "#111827";
+          svg += `<g transform="translate(${cx}, ${cy})">
+            <ellipse cx="0" cy="0" rx="13" ry="8.5" fill="${fillColor}" />
+            <ellipse cx="0" cy="0" rx="6.5" ry="4.5" transform="rotate(-22)" fill="#ffffff" />
+          </g>`;
+
+          if (isMatched) {
+            const labelX = cx + 24;
+            svg += `<text x="${labelX}" y="${cy + 5}" font-size="16" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="#15803d">${info.label}</text>`;
+          }
+        });
+
+        // Draw wrong note in red to the right of the target chord/note so it never overlaps target notes
+        if (wrongMidi !== null) {
+          const wrongInfo = getWrongNoteStaffInfo(wrongMidi, challenge.clef);
+          const wStep = wrongInfo.step;
+          const wCy = staffBottom - wStep * stepHeight;
+          const wCx = baseX + 105;
+
+          svg += renderLedgerLines(wCx, wStep, stepHeight, staffBottom, "#dc2626");
+
+          if (wrongInfo.sharp) {
+            svg += `<text x="${wCx - 26}" y="${wCy + 6}" font-size="20" font-weight="700" font-family="serif" fill="#dc2626">♯</text>`;
+          }
+
+          svg += `<g transform="translate(${wCx}, ${wCy})">
+            <ellipse cx="0" cy="0" rx="13" ry="8.5" fill="#dc2626" />
+            <ellipse cx="0" cy="0" rx="6.5" ry="4.5" transform="rotate(-22)" fill="#ffffff" />
+          </g>`;
+
+          svg += `<text x="${wCx + 20}" y="${wCy + 5}" font-size="15" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="#dc2626">${wrongInfo.label}</text>`;
+        }
+      }
+
+      svg += `</svg>`;
+      return svg;
+    }
+
+    function buildKeyboardHTML(keyboardId = "pianoKeyboard") {
+      const startMidi = 36;
+      const endMidi = 79;
+      const isBlack = [false, true, false, true, false, false, true, false, true, false, true, false];
+
+      const whiteKeys = [];
+      const blackKeys = [];
+
+      for (let m = startMidi; m <= endMidi; m++) {
+        const pc = m % 12;
+        if (!isBlack[pc]) {
+          whiteKeys.push(m);
+        } else {
+          blackKeys.push({ midi: m, leftWhiteIndex: whiteKeys.length - 1 });
+        }
+      }
+
+      const totalWhite = whiteKeys.length;
+      const whiteWidthPct = 100 / totalWhite;
+      const blackWidthPct = whiteWidthPct * 0.62;
+
+      let html = `<div class="keyboard-wrap"><div class="keyboard" id="${keyboardId}">`;
+      html += `<div class="white-keys">`;
+      whiteKeys.forEach(midi => {
+        const star = midi === 60 ? `<span class="middle-c-star">★</span>` : "";
+        html += `<div class="white-key" data-midi="${midi}">${star}</div>`;
+      });
+      html += `</div>`;
+
+      blackKeys.forEach(bk => {
+        const leftPct = (bk.leftWhiteIndex + 1) * whiteWidthPct - blackWidthPct / 2;
+        html += `<div class="black-key" data-midi="${bk.midi}" style="left:${leftPct.toFixed(4)}%; width:${blackWidthPct.toFixed(4)}%;"></div>`;
+      });
+
+      html += `</div></div>`;
+      return html;
+    }
+
+    function updateProgressUI() {
+      const total = roundChallenges.length || ROUND_SIZE;
+      const done = currentIndex;
+      const pct = (done / total) * 100;
+      document.getElementById("progressFill").style.width = `${pct}%`;
+      document.getElementById("progressText").textContent = `${done} / ${total}`;
+    }
+
+    function render() {
+      updateProgressUI();
+      const cardArea = document.getElementById("cardArea");
+      const inputArea = document.getElementById("inputArea");
+
+      if (currentIndex >= roundChallenges.length) {
+        const total = roundChallenges.length;
+        cardArea.innerHTML = `
+          <div class="complete-screen">
+            <h2>Round Complete!</h2>
+            <p>You finished all ${total} challenges.</p>
+            <button id="playAgainBtn" class="btn btn-primary" type="button">Start Next Round</button>
+          </div>
+        `;
+        inputArea.innerHTML = "";
+        document.getElementById("playAgainBtn").addEventListener("click", buildRound);
+        return;
+      }
+
+      const ch = roundChallenges[currentIndex];
+      const promptLabel = ch.type === "clef"
+        ? "Identify the clef"
+        : ch.notes.length === 1
+          ? "Play the note on the keyboard"
+          : "Play the notes from lowest to highest";
+
+      cardArea.innerHTML = `
+        <div class="card-header">
+          <div id="promptText" class="prompt-text">${promptLabel}</div>
+          <button id="listenBtn" class="listen-btn" type="button">🔊 Listen</button>
+        </div>
+        <div class="staff-box" id="staffBox">${renderStaffSVG(ch, matchedCount, wrongMidiOnStaff)}</div>
+        <div class="status-banner" id="statusBanner"></div>
+      `;
+
+      document.getElementById("listenBtn").addEventListener("click", playCurrentChallengeAudio);
+
+      if (ch.type === "clef") {
+        inputArea.innerHTML = `
+          <div class="clef-choices">
+            <button class="clef-btn" data-clef="treble" type="button">Treble Clef</button>
+            <button class="clef-btn" data-clef="bass" type="button">Bass Clef</button>
+          </div>
+        `;
+        inputArea.querySelectorAll(".clef-btn").forEach(btn => {
+          btn.addEventListener("click", () => handleClefGuess(btn));
+        });
+      } else {
+        inputArea.innerHTML = buildKeyboardHTML();
+        inputArea.querySelectorAll("[data-midi]").forEach(keyEl => {
+          keyEl.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            handleKeyGuess(keyEl);
+          });
+        });
+      }
+    }
+
+    // Re-insert a failed challenge later in the round (never back-to-back, max once per challenge)
+    function scheduleRetryIfFailed(challenge) {
+      if (!currentChallengeHadError || reQueuedIds.has(challenge.id)) return;
+      reQueuedIds.add(challenge.id);
+
+      const remainingCount = roundChallenges.length - (currentIndex + 1);
+      if (remainingCount <= 0) {
+        // If this was the very last challenge in the round, append it after a brief spacer if possible,
+        // or append at end only if not identical to current? Wait: no back-to-back repeats!
+        // If there are no remaining challenges after currentIndex, we cannot insert it without back-to-back repeat.
+        return;
+      }
+      // Insert at least 2 slots ahead (or at the end if 1 slot left) so it is never back-to-back
+      const minPos = currentIndex + 2;
+      const maxPos = roundChallenges.length;
+      const insertIdx = minPos >= maxPos
+        ? maxPos
+        : minPos + Math.floor(Math.random() * (maxPos - minPos + 1));
+      roundChallenges.splice(insertIdx, 0, challenge);
+      updateProgressUI();
+    }
+
+    function advanceAfterDelay() {
+      isTransitioning = true;
+      const completedChallenge = roundChallenges[currentIndex];
+      scheduleRetryIfFailed(completedChallenge);
+
+      transitionTimer = setTimeout(() => {
+        currentIndex++;
+        matchedCount = 0;
+        wrongMidiOnStaff = null;
+        currentChallengeHadError = false;
+        isTransitioning = false;
+        if (wrongNoteTimer) clearTimeout(wrongNoteTimer);
+        render();
+      }, SUCCESS_DELAY_MS);
+    }
+
+    function handleClefGuess(btn) {
+      if (isTransitioning) return;
+      ensureAudioReady();
+      const ch = roundChallenges[currentIndex];
+      const guess = btn.getAttribute("data-clef");
+      const banner = document.getElementById("statusBanner");
+
+      if (guess === ch.answer) {
+        btn.classList.add("correct");
+        banner.classList.remove("error");
+        banner.textContent = guess === "treble" ? "Correct — Treble Clef" : "Correct — Bass Clef";
+        playTone(guess === "treble" ? 72 : 48, 1.2);
+        advanceAfterDelay();
+      } else {
+        currentChallengeHadError = true;
+        btn.classList.add("wrong");
+        banner.classList.add("error");
+        banner.textContent = "Try again";
+        setTimeout(() => {
+          btn.classList.remove("wrong");
+        }, 450);
+      }
+    }
+
+    function handleKeyGuess(keyEl) {
+      if (isTransitioning) return;
+      ensureAudioReady();
+      const ch = roundChallenges[currentIndex];
+      const midi = parseInt(keyEl.getAttribute("data-midi"), 10);
+      const targetMidi = ch.notes[matchedCount];
+      const banner = document.getElementById("statusBanner");
+
+      if (midi === targetMidi) {
+        // Clear any temporary wrong red note on staff when player hits the right note
+        wrongMidiOnStaff = null;
+        if (wrongNoteTimer) clearTimeout(wrongNoteTimer);
+
+        keyEl.classList.add("correct");
+        playTone(midi, 1.2);
+        matchedCount++;
+
+        document.getElementById("staffBox").innerHTML = renderStaffSVG(ch, matchedCount, null);
+
+        if (matchedCount >= ch.notes.length) {
+          banner.classList.remove("error");
+          const labels = ch.notes.map(m => NOTE_INFO[m].label).join(" – ");
+          banner.textContent = `Great! ${labels}`;
+          advanceAfterDelay();
+        } else {
+          banner.classList.remove("error");
+          banner.textContent = "";
+        }
+      } else {
+        currentChallengeHadError = true;
+        keyEl.classList.add("wrong");
+        playTone(midi, 0.45);
+
+        // Show the wrong note on the staff in red for 2 seconds
+        wrongMidiOnStaff = midi;
+        if (wrongNoteTimer) clearTimeout(wrongNoteTimer);
+        document.getElementById("staffBox").innerHTML = renderStaffSVG(ch, matchedCount, wrongMidiOnStaff);
+
+        banner.classList.add("error");
+        banner.textContent = "Try again";
+
+        setTimeout(() => {
+          keyEl.classList.remove("wrong");
+        }, 450);
+
+        wrongNoteTimer = setTimeout(() => {
+          wrongMidiOnStaff = null;
+          const staffBox = document.getElementById("staffBox");
+          if (staffBox && roundChallenges[currentIndex] === ch) {
+            staffBox.innerHTML = renderStaffSVG(ch, matchedCount, null);
+          }
+        }, WRONG_NOTE_DURATION_MS);
+      }
+    }
+
+    // ===================== PLAY MODE (free compose / step sequencer) =====================
+    const GS = {
+      lineSpacing: 14,
+      stepHeight: 7,
+      trebleTop: 50,
+      trebleBottom: 106,
+      bassTop: 168,
+      bassBottom: 224,
+      height: 276,
+      boxTop: 26,
+      boxBottom: 266,
+      headWidth: 104,
+      staffLeft: 24,
+      colWidth: 64,
+      bodyPad: 8,
+      beatsPerBar: 4
+    };
+    const PLAYBACK_STEP_MS = 650;
+    const PC_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+
+    let currentMode = "read";
+    let playBeats = [[]];      // each beat: sorted array of MIDI numbers
+    let playActive = 0;        // index of the solid (active) beat
+    let playbackTimers = [];
+    let playbackBeat = -1;     // beat currently sounding during "Listen"
+
+    function noteName(midi) {
+      return PC_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+    }
+
+    function getPlayScale() {
+      return window.innerWidth < 600 ? 0.8 : 1;
+    }
+
+    // Last beat index that holds notes (-1 when the staff is empty)
+    function lastFilledBeat() {
+      for (let i = playBeats.length - 1; i >= 0; i--) {
+        if (playBeats[i].length) return i;
+      }
+      return -1;
+    }
+
+    function playColumnCount() {
+      // Always show every written beat, the solid box and the dotted box right after it
+      return Math.max(lastFilledBeat() + 1, playActive + 2);
+    }
+
+    function colLeft(i) {
+      return GS.bodyPad + i * GS.colWidth;
+    }
+
+    function renderGrandStaffHead(scale) {
+      const w = GS.headWidth;
+      const h = GS.height;
+      const x0 = GS.staffLeft;
+      const top = GS.trebleTop;
+      const bottom = GS.bassBottom;
+      const mid = (top + bottom) / 2;
+      let svg = `<svg viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`;
+      [GS.trebleTop, GS.bassTop].forEach(staffTop => {
+        for (let i = 0; i < 5; i++) {
+          const y = staffTop + i * GS.lineSpacing;
+          svg += `<line x1="${x0}" y1="${y}" x2="${w}" y2="${y}" stroke="#111827" stroke-width="2" />`;
+        }
+      });
+      // System line + brace joining the two staves
+      svg += `<line x1="${x0}" y1="${top}" x2="${x0}" y2="${bottom}" stroke="#111827" stroke-width="2.4" />`;
+      svg += `<path d="M 18 ${top} Q 7 ${top + 8} 10 ${top + 40} Q 13 ${mid - 16} 4 ${mid} Q 13 ${mid + 16} 10 ${bottom - 40} Q 7 ${bottom - 8} 18 ${bottom}" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round" />`;
+      svg += `<text x="${x0 + 10}" y="${GS.trebleBottom + 5}" font-size="90" font-family="serif" fill="#111827">𝄞</text>`;
+      svg += `<text x="${x0 + 10}" y="${GS.bassBottom - 11}" font-size="68" font-family="serif" fill="#111827">𝄢</text>`;
+      svg += `</svg>`;
+      return svg;
+    }
+
+    function renderBeatNotes(notes, cx, color) {
+      let out = "";
+      const groups = {
+        treble: notes.filter(m => m >= 60),
+        bass: notes.filter(m => m < 60)
+      };
+      ["treble", "bass"].forEach(clef => {
+        const staffBottom = clef === "treble" ? GS.trebleBottom : GS.bassBottom;
+        const items = groups[clef]
+          .map(m => Object.assign({ midi: m }, getWrongNoteStaffInfo(m, clef)))
+          .sort((a, b) => a.step - b.step || a.midi - b.midi);
+
+        // Seconds / unisons: nudge the upper note to the right so heads don't overlap
+        items.forEach((it, i) => {
+          it.dx = 0;
+          if (i > 0 && it.step - items[i - 1].step <= 1 && items[i - 1].dx === 0) it.dx = 19;
+        });
+
+        // Accidentals: stagger horizontally when they are close vertically
+        const placed = [];
+        items.slice().reverse().forEach(it => {
+          if (!it.sharp) return;
+          let k = 0;
+          while (placed.some(p => p.k === k && Math.abs(p.step - it.step) < 6)) k++;
+          placed.push({ k, step: it.step });
+          it.accX = cx - 22 - k * 10;
+        });
+
+        items.forEach(it => {
+          const nx = cx + it.dx;
+          const cy = staffBottom - it.step * GS.stepHeight;
+          out += renderLedgerLines(nx, it.step, GS.stepHeight, staffBottom, "#111827", 15);
+          if (it.sharp) {
+            out += `<text x="${it.accX - 6}" y="${cy + 6}" font-size="18" font-weight="700" font-family="serif" fill="${color}">♯</text>`;
+          }
+          out += `<g transform="translate(${nx}, ${cy})">
+            <ellipse cx="0" cy="0" rx="10" ry="7" fill="${color}" />
+            <ellipse cx="0" cy="0" rx="5" ry="3.6" transform="rotate(-22)" fill="#ffffff" />
+          </g>`;
+        });
+      });
+      return out;
+    }
+
+    function renderGrandStaffBody(scale, minWidth) {
+      const cols = playColumnCount();
+      const contentW = colLeft(cols) + 24;
+      const w = Math.max(contentW, Math.floor(minWidth));
+      const h = GS.height;
+      const boxH = GS.boxBottom - GS.boxTop;
+      const gapMid = (GS.trebleBottom + GS.bassTop) / 2;
+
+      let svg = `<svg viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}" xmlns="http://www.w3.org/2000/svg">`;
+
+      // Staff lines
+      [GS.trebleTop, GS.bassTop].forEach(staffTop => {
+        for (let i = 0; i < 5; i++) {
+          const y = staffTop + i * GS.lineSpacing;
+          svg += `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#111827" stroke-width="2" />`;
+        }
+      });
+
+      // Light bar lines every 4 beats
+      for (let b = GS.beatsPerBar; b < cols; b += GS.beatsPerBar) {
+        const x = colLeft(b);
+        svg += `<line x1="${x}" y1="${GS.trebleTop}" x2="${x}" y2="${GS.bassBottom}" stroke="#9ca3af" stroke-width="1.4" />`;
+      }
+
+      // Playback highlight
+      if (playbackBeat >= 0) {
+        svg += `<rect x="${colLeft(playbackBeat) + 3}" y="${GS.boxTop}" width="${GS.colWidth - 6}" height="${boxH}" rx="10" fill="rgba(22,163,74,0.12)" />`;
+      }
+
+      // Solid box (active beat)
+      svg += `<rect x="${colLeft(playActive) + 3}" y="${GS.boxTop}" width="${GS.colWidth - 6}" height="${boxH}" rx="10" fill="rgba(37,99,235,0.07)" stroke="#2563eb" stroke-width="2.5" />`;
+
+      // Dotted box (next beat)
+      const nx = colLeft(playActive + 1);
+      const ncx = nx + GS.colWidth / 2;
+      svg += `<rect x="${nx + 3}" y="${GS.boxTop}" width="${GS.colWidth - 6}" height="${boxH}" rx="10" fill="rgba(255,255,255,0.01)" stroke="#60a5fa" stroke-width="2" stroke-dasharray="7 6" />`;
+      svg += `<circle cx="${ncx}" cy="${gapMid}" r="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />`;
+      svg += `<path d="M ${ncx - 3} ${gapMid - 6} L ${ncx + 3} ${gapMid} L ${ncx - 3} ${gapMid + 6}" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />`;
+
+      // Beat numbers + notes
+      for (let i = 0; i < cols; i++) {
+        const cx = colLeft(i) + 30;
+        const isActive = i === playActive;
+        const numColor = isActive ? "#1d4ed8" : (i === playActive + 1 ? "#60a5fa" : "#9ca3af");
+        svg += `<text x="${colLeft(i) + GS.colWidth / 2}" y="18" text-anchor="middle" font-size="12" font-weight="${isActive ? 800 : 600}" font-family="-apple-system, BlinkMacSystemFont, sans-serif" fill="${numColor}">${i + 1}</text>`;
+        const notes = playBeats[i] || [];
+        if (notes.length) {
+          const color = i === playbackBeat ? "#16a34a" : (isActive ? "#1d4ed8" : "#111827");
+          svg += renderBeatNotes(notes, cx, color);
+        }
+      }
+
+      // Transparent hit areas for selecting beats (drawn last so they sit on top)
+      for (let i = 0; i < cols; i++) {
+        const label = i === playActive + 1 ? "Next beat" : `Beat ${i + 1}`;
+        svg += `<rect class="beat-col" data-col="${i}" x="${colLeft(i)}" y="0" width="${GS.colWidth}" height="${h}" fill="transparent"><title>${label}</title></rect>`;
+      }
+
+      svg += `</svg>`;
+      return svg;
+    }
+
+    function updatePlayStatus() {
+      const notes = playBeats[playActive] || [];
+      const status = document.getElementById("beatStatus");
+      let html = `<span class="beat-num">Beat ${playActive + 1}</span>`;
+      if (notes.length) {
+        html += notes.map(m => `<span class="note-chip">${noteName(m)}</span>`).join("");
+      } else {
+        html += `<span class="empty-text">Empty — tap piano keys to add notes</span>`;
+      }
+      status.innerHTML = html;
+
+      document.getElementById("clearBeatBtn").disabled = notes.length === 0;
+      const hasAnything = lastFilledBeat() >= 0;
+      document.getElementById("restartBtn").disabled = !hasAnything && playActive === 0;
+      const listenBtn = document.getElementById("playListenBtn");
+      listenBtn.disabled = !hasAnything && playbackBeat < 0;
+      listenBtn.textContent = playbackTimers.length ? "■ Stop" : "🔊 Listen";
+    }
+
+    function updatePlayKeys() {
+      const active = new Set(playBeats[playActive] || []);
+      document.querySelectorAll("#playKeyboard [data-midi]").forEach(el => {
+        el.classList.toggle("selected", active.has(parseInt(el.getAttribute("data-midi"), 10)));
+      });
+    }
+
+    function scrollBeatIntoView(scroller, firstCol, lastCol) {
+      const scale = getPlayScale();
+      const left = colLeft(firstCol) * scale;
+      const right = colLeft(lastCol + 1) * scale;
+      const viewL = scroller.scrollLeft;
+      const viewR = viewL + scroller.clientWidth;
+      if (right > viewR) {
+        scroller.scrollLeft = right - scroller.clientWidth + 16;
+      } else if (left < viewL) {
+        scroller.scrollLeft = Math.max(0, left - 16);
+      }
+    }
+
+    function renderPlay() {
+      if (currentMode !== "play") return;
+      const scale = getPlayScale();
+      const scroller = document.getElementById("gsScroll");
+      const prevScroll = scroller.scrollLeft;
+      document.getElementById("gsHead").innerHTML = renderGrandStaffHead(scale);
+      scroller.innerHTML = renderGrandStaffBody(scale, scroller.clientWidth / scale);
+      scroller.scrollLeft = prevScroll;
+      if (playbackBeat >= 0) {
+        scrollBeatIntoView(scroller, playbackBeat, playbackBeat);
+      } else {
+        scrollBeatIntoView(scroller, playActive, playActive + 1);
+      }
+      updatePlayStatus();
+      updatePlayKeys();
+    }
+
+    function stopPlayback() {
+      const wasPlaying = playbackTimers.length > 0 || playbackBeat >= 0;
+      playbackTimers.forEach(t => clearTimeout(t));
+      playbackTimers = [];
+      playbackBeat = -1;
+      return wasPlaying;
+    }
+
+    function togglePlayback() {
+      ensureAudioReady();
+      if (stopPlayback()) {
+        renderPlay();
+        return;
+      }
+      const last = lastFilledBeat();
+      if (last < 0) return;
+      for (let i = 0; i <= last; i++) {
+        playbackTimers.push(setTimeout(() => {
+          playbackBeat = i;
+          const notes = playBeats[i];
+          if (notes.length) playChord(notes, 1.1);
+          renderPlay();
+        }, i * PLAYBACK_STEP_MS));
+      }
+      playbackTimers.push(setTimeout(() => {
+        playbackTimers = [];
+        playbackBeat = -1;
+        renderPlay();
+      }, (last + 1) * PLAYBACK_STEP_MS));
+      renderPlay();
+    }
+
+    function flashKey(midi) {
+      const el = document.querySelector(`#playKeyboard [data-midi="${midi}"]`);
+      if (!el) return;
+      el.classList.add("pressed");
+      setTimeout(() => el.classList.remove("pressed"), 160);
+    }
+
+    function handlePlayKey(midi) {
+      ensureAudioReady();
+      stopPlayback();
+      playTone(midi, 1.2);
+      flashKey(midi);
+      const beat = playBeats[playActive];
+      const idx = beat.indexOf(midi);
+      if (idx >= 0) {
+        beat.splice(idx, 1);           // tapping a note already on this beat removes it
+      } else {
+        beat.push(midi);
+        beat.sort((a, b) => a - b);
+      }
+      renderPlay();
+    }
+
+    function selectBeat(i) {
+      stopPlayback();
+      playActive = Math.max(0, i);
+      while (playBeats.length <= playActive) playBeats.push([]);
+      renderPlay();
+    }
+
+    function advanceBeat() {
+      selectBeat(playActive + 1);
+    }
+
+    function clearActiveBeat() {
+      stopPlayback();
+      playBeats[playActive] = [];
+      renderPlay();
+    }
+
+    function restartComposition() {
+      stopPlayback();
+      playBeats = [[]];
+      playActive = 0;
+      const scroller = document.getElementById("gsScroll");
+      scroller.scrollLeft = 0;
+      renderPlay();
+    }
+
+    function setMode(mode) {
+      if (mode !== "read" && mode !== "play") return;
+      currentMode = mode;
+      document.body.setAttribute("data-mode", mode);
+      document.querySelectorAll(".mode-tab").forEach(tab => {
+        tab.setAttribute("aria-selected", tab.getAttribute("data-mode") === mode ? "true" : "false");
+      });
+      stopScheduledAudio();
+      stopPlayback();
+      try {
+        history.replaceState(null, "", mode === "play" ? "#play" : location.pathname + location.search);
+      } catch (e) {}
+      if (mode === "play") renderPlay();
+    }
+
+    function initPlayMode() {
+      document.getElementById("playKeyboardArea").innerHTML = buildKeyboardHTML("playKeyboard");
+      document.querySelectorAll("#playKeyboard [data-midi]").forEach(keyEl => {
+        keyEl.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          handlePlayKey(parseInt(keyEl.getAttribute("data-midi"), 10));
+        });
+      });
+
+      document.getElementById("gsScroll").addEventListener("click", (e) => {
+        const col = e.target.closest ? e.target.closest("[data-col]") : null;
+        if (!col) return;
+        const i = parseInt(col.getAttribute("data-col"), 10);
+        if (i !== playActive) selectBeat(i);
+      });
+
+      document.getElementById("clearBeatBtn").addEventListener("click", clearActiveBeat);
+      document.getElementById("restartBtn").addEventListener("click", restartComposition);
+      document.getElementById("playListenBtn").addEventListener("click", togglePlayback);
+
+      document.querySelectorAll(".mode-tab").forEach(tab => {
+        tab.addEventListener("click", () => setMode(tab.getAttribute("data-mode")));
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (currentMode !== "play" || e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
+        if (e.key === "ArrowRight" || (e.key === " " && tag !== "BUTTON")) {
+          e.preventDefault();
+          advanceBeat();
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (playActive > 0) selectBeat(playActive - 1);
+        } else if (e.key === "Backspace" || e.key === "Delete") {
+          e.preventDefault();
+          clearActiveBeat();
+        }
+      });
+
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(renderPlay, 120);
+      });
+    }
+
+    document.getElementById("levelSelect").addEventListener("change", buildRound);
+    document.getElementById("clefSelect").addEventListener("change", buildRound);
+    document.getElementById("maxNotesSelect").addEventListener("change", buildRound);
+    document.getElementById("newRoundBtn").addEventListener("click", buildRound);
+
+    initPlayMode();
+    buildRound();
+    if (location.hash === "#play") setMode("play");
+  </script>
+</body>
+</html>
+<script async src="/.netlify/scripts/ar" data-netlify-deploy-id="6b239f4e9425ecf0d6a6bde8" data-netlify-site-id="f7e36a3f-3f39-46bf-ad27-db129992a195" data-agent-runner-id="6b239d705b3c46ff42f867f3"></script>
