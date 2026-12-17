@@ -1,0 +1,11 @@
+{
+  "name": "music-app",
+  "private": true,
+  "description": "Music note flashcards: a single-page app in index.html",
+  "scripts": {
+    "test": "node test/run.js"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
