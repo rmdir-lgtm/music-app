@@ -1210,9 +1210,13 @@
     // Level 2 adds two-note intervals, three-note chords start at Level 3
     const MAX_NOTES_BY_LEVEL = { 1: 1, 2: 2, 3: 3, 4: 3 };
 
-    // Where the automatic progression starts Max Note Count at each level. Level 3 has only
-    // a handful of single-note cards of its own, so it goes straight to 2 Notes.
+    // Where the automatic progression starts Max Note Count at each level.
+    // Level 3 goes straight to 2 Notes.
     const START_NOTES_BY_LEVEL = { 1: 1, 2: 1, 3: 2, 4: 1 };
+
+    // Levels 1 and 2 move on as soon as every challenge has been seen; from Level 3
+    // there is one shuffled review round first
+    const REVIEW_FROM_LEVEL = 3;
 
     function getFilters() {
       const level = parseInt(document.getElementById("levelSelect").value, 10);
@@ -1236,16 +1240,16 @@
     // What each level shows:
     //   Level 1: clef questions and landmark notes
     //   Level 2: landmarks and anchors (no clef questions)
-    //   Level 3: only its own material, without the Level 1-2 landmark and anchor cards
-    //   Level 4: sharps and flats, plus the Level 3 naturals
+    //   Level 3: every natural note, landmarks and anchors included (no clef questions)
+    //   Level 4: sharps and flats, plus the natural cards that are new at Level 3
     function levelAllows(c, level) {
-      if (c.type === "clef") return level === 1;
-      return level <= 2 ? c.level <= level : c.level >= 3 && c.level <= level;
+      if (c.type === "clef") return level === 1;   // both clefs are asked whatever the Clef Focus
+      return level <= 3 ? c.level <= level : c.level >= 3;
     }
 
     function filteredPool(f) {
       return ALL_CHALLENGES.filter(c =>
-        levelAllows(c, f.level) && (f.clef === "all" || c.clef === f.clef) && c.noteCount <= f.maxNotes);
+        levelAllows(c, f.level) && (c.type === "clef" || f.clef === "all" || c.clef === f.clef) && c.noteCount <= f.maxNotes);
     }
 
     // The next filter combination: Max Note Count moves fastest, then Clef Focus, then Level.
@@ -1271,10 +1275,17 @@
       buildRound();
     }
 
-    // "New Round" / "Start Next Round": new challenges first, then one shuffled review
-    // of the whole pool, then on to the next filter combination
+    // Time to step the filters: the review round is done, or (Levels 1-2, which have no
+    // review round) every challenge at this setting has been seen
+    function readyToAdvance() {
+      if (reviewDone) return true;
+      return getFilters().level < REVIEW_FROM_LEVEL && poolSize > 0 && seenIds.size >= poolSize;
+    }
+
+    // "New Round" / "Start Next Round": new challenges first, then (from Level 3) one
+    // shuffled review of the whole pool, then on to the next filter combination
     function nextRound() {
-      if (reviewDone) {
+      if (readyToAdvance()) {
         const next = nextFilters(getFilters());
         if (next) {
           document.getElementById("levelSelect").value = String(next.level);
@@ -1292,7 +1303,7 @@
     // One line telling the player what the next round will be
     function describeNextRound() {
       const f = getFilters();
-      if (reviewDone) {
+      if (readyToAdvance()) {
         const next = nextFilters(f);
         if (!next) return "Next: another shuffled review";
         return `Next: Level ${next.level} (${LEVEL_NAMES[next.level]}) · ${CLEF_NAMES[next.clef]} · ${next.maxNotes} ${next.maxNotes === 1 ? "Note" : "Notes"}`;
