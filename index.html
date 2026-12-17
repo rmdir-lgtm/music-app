@@ -2389,6 +2389,19 @@
       }
     }
 
+    // During playback the staff turns like a page: it stays still while the notes of a
+    // measure play, and when playback enters a measure that is not completely on screen
+    // that measure jumps to the left edge, so the notes coming next are visible ahead.
+    function scrollMeasureIntoView(scroller, measure) {
+      const scale = getPlayScale();
+      const left = colLeft(measure * timeSig) * scale;
+      const right = colLeft((measure + 1) * timeSig) * scale;
+      const viewL = scroller.scrollLeft;
+      if (left < viewL || right > viewL + scroller.clientWidth) {
+        scroller.scrollLeft = Math.max(0, left - GS.bodyPad * scale);
+      }
+    }
+
     function renderPlay() {
       if (currentMode !== "play") return;
       const scale = getPlayScale();
@@ -2403,8 +2416,7 @@
 
       const { items, total } = layoutSeq();
       if (playbackIdx >= 0 && items[playbackIdx]) {
-        const p = items[playbackIdx];
-        scrollBeatIntoView(scroller, p.start, p.start + p.dur - 1);
+        scrollMeasureIntoView(scroller, Math.floor(items[playbackIdx].start / timeSig));
       } else {
         const a = items[playActive];
         const n = items[playActive + 1] || { start: total, dur: 1 };

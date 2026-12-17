@@ -160,6 +160,33 @@ test("playback runs every written beat and can be stopped", () => {
   assert(!isPlaying(), "did not finish on its own");
 });
 
+test("playback scrolls a measure at a time, like turning a page", () => {
+  resetPlay();
+  for (let i = 0; i < 24; i++) handlePlayKey(60 + (i % 8));   // six measures of quarter notes in 4/4
+  const scroller = document.getElementById("gsScroll");
+  const measureW = 4 * GS.colWidth;
+  // jsdom does no layout, so give the staff a window 2.5 measures wide
+  Object.defineProperty(scroller, "clientWidth", { value: Math.round(2.5 * measureW), configurable: true });
+  const positions = [];
+  for (let i = 0; i < 24; i++) {
+    playbackIdx = i;
+    renderPlay();
+    positions.push(scroller.scrollLeft);
+    const left = colLeft(Math.floor(i / 4) * 4);
+    assert(left >= scroller.scrollLeft && left + measureW <= scroller.scrollLeft + scroller.clientWidth, `beat ${i}: its measure is not fully on screen`);
+  }
+  playbackIdx = -1;
+  for (let i = 1; i < 24; i++) {
+    if (i % 4 !== 0) assertEqual(positions[i], positions[i - 1], `beat ${i}: the staff moved in the middle of a measure`);
+  }
+  // Measures 1-2 fit in the first window; measure 3 does not, so it becomes the new left edge
+  assertEqual(positions[4], positions[0], "second measure was already visible");
+  assertEqual(positions[8], colLeft(8) - GS.bodyPad, "third measure starts the next page");
+  assertEqual(positions[16], colLeft(16) - GS.bodyPad, "fifth measure starts the page after");
+  delete scroller.clientWidth;
+  renderPlay();
+});
+
 test("keyboard: same range as Read mode, with landmark markers", () => {
   ["#playKeyboard", "#pianoKeyboard"].forEach(id => {
     if (!document.querySelector(id)) return;   // the Read keyboard is absent on a clef card
