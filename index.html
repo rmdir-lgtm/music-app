@@ -699,8 +699,8 @@
       const info = pcMap[pc];
       // Diatonic step relative to C4: C4 is 0
       const diatonicFromC4 = (octave - 4) * 7 + info.letterIdx;
-      // Treble bottom line is E4 (+2 above C4), so trebleStep = diatonicFromC4 - 2
-      // Bass bottom line is G2 (-10 below C4), so bassStep = diatonicFromC4 + 10
+      // Treble bottom line is E4 (+2 above C4), so the treble step is diatonicFromC4 - 2
+      // Bass bottom line is G2 (-10 below C4), so the bass step is diatonicFromC4 + 10
       const step = clef === "treble" ? diatonicFromC4 - 2 : diatonicFromC4 + 10;
 
       let label = info.letter + (info.sharp ? "♯" : "");
@@ -717,15 +717,7 @@
     for (let m = READ_MIN_MIDI; m <= READ_MAX_MIDI; m++) {
       if (!NATURAL_PCS.includes(m % 12)) continue;
       const si = getStaffInfo(m, "treble");
-      const info = {
-        midi: m,
-        name: si.letter + si.octave,
-        label: si.label,
-        freq: Math.round(44000 * Math.pow(2, (m - 69) / 12)) / 100
-      };
-      if (m >= 60) info.trebleStep = si.step;
-      if (m <= 60) info.bassStep = getStaffInfo(m, "bass").step;
-      NOTE_INFO[m] = info;
+      NOTE_INFO[m] = { midi: m, name: si.letter + si.octave, label: si.label };
     }
 
     // Treble staff reads C4..F5, bass staff reads A2..C4 (Middle C belongs to both)
@@ -886,7 +878,10 @@
     const CHORD_REPEAT_INTERVAL_SEC = 1.0;
 
     // Persistent iPadOS/iOS Audio Engine
-    const wavCache = {};
+    const wavCache = new Map();    // finished clips, oldest first; capped at WAV_CACHE_MAX
+    const WAV_CACHE_MAX = 40;
+    const SAMPLE_RATE = 22050;
+    const NOTE_MAX_SEC = 4.5;      // longest clip: a whole note at the slowest tempo still fades naturally
     const AUDIO_POOL_SIZE = 6;
     const audioPool = [];
     let poolIndex = 0;
@@ -903,22 +898,77 @@
       return 440 * Math.pow(2, (midi - 69) / 12);
     }
 
-    function buildWavDataUri(midis, durationSec) {
-      const key = midis.join(",") + "_" + durationSec;
-      if (wavCache[key]) return wavCache[key];
-
-      const sampleRate = 22050;
-      const numSamples = Math.floor(sampleRate * durationSec);
-      const dataSize = numSamples * 2;
-      const buffer = new ArrayBuffer(44 + dataSize);
-      const view = new DataView(buffer);
-
-      function writeStr(offset, str) {
-        for (let i = 0; i < str.length; i++) {
-          view.setUint8(offset + i, str.charCodeAt(i));
+    // One piano-like note at full length, as 16-bit samples. Each harmonic is slightly
+    // sharp of the true multiple and the higher ones fade faster, which is what makes a
+    // struck string sound different from a plain sine. This function must stay
+    // self-contained: its source is also run inside the background worker.
+    function synthNote(midi, sampleRate, seconds) {
+      const n = Math.floor(sampleRate * seconds);
+      const wave = new Float32Array(n);
+      const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+      const baseDecay = 0.9 + Math.max(0, midi - 36) * 0.04;   // high notes die away sooner
+      for (let h = 1; h <= 10; h++) {
+        const f = h * f0 * Math.sqrt(1 + 0.0004 * h * h);
+        if (f > sampleRate * 0.45) break;
+        const w = 2 * Math.PI * f / sampleRate;
+        const fade = Math.exp(-(baseDecay * (1 + 0.45 * (h - 1))) / sampleRate);
+        let env = Math.pow(h, -1.5);
+        for (let i = 0; i < n; i++) {
+          wave[i] += env * Math.sin(w * i);
+          env *= fade;
         }
       }
+      const attack = Math.floor(sampleRate * 0.006);
+      let peak = 0;
+      for (let i = 0; i < n; i++) {
+        if (i < attack) wave[i] *= i / attack;
+        const a = Math.abs(wave[i]);
+        if (a > peak) peak = a;
+      }
+      const pcm = new Int16Array(n);
+      const scale = peak > 0 ? (0.7 * 32767) / peak : 0;
+      for (let i = 0; i < n; i++) pcm[i] = Math.round(wave[i] * scale);
+      return pcm;
+    }
 
+    // Every key's note is synthesised once, in a background worker, starting from Middle C
+    // outwards. A key pressed before its note has arrived is synthesised on the spot.
+    const noteWaves = {};
+    function startSynthWorker() {
+      try {
+        const src = synthNote.toString() + `
+          onmessage = e => {
+            e.data.midis.forEach(m => {
+              const pcm = synthNote(m, e.data.sampleRate, e.data.seconds);
+              postMessage({ midi: m, buf: pcm.buffer }, [pcm.buffer]);
+            });
+          };`;
+        const worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+        worker.onmessage = e => {
+          if (!noteWaves[e.data.midi]) noteWaves[e.data.midi] = new Int16Array(e.data.buf);
+        };
+        const midis = [];
+        for (let m = 36; m <= 79; m++) midis.push(m);
+        midis.sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));
+        worker.postMessage({ midis, sampleRate: SAMPLE_RATE, seconds: NOTE_MAX_SEC });
+      } catch (e) {
+        // No worker support: notes are synthesised on first use instead
+      }
+    }
+
+    function getNoteWave(midi) {
+      if (!noteWaves[midi]) noteWaves[midi] = synthNote(midi, SAMPLE_RATE, NOTE_MAX_SEC);
+      return noteWaves[midi];
+    }
+
+    // Wrap 16-bit mono samples as a WAV data URI
+    function encodeWav(pcm) {
+      const dataSize = pcm.length * 2;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
       writeStr(0, "RIFF");
       view.setUint32(4, 36 + dataSize, true);
       writeStr(8, "WAVE");
@@ -926,32 +976,13 @@
       view.setUint32(16, 16, true);
       view.setUint16(20, 1, true);
       view.setUint16(22, 1, true);
-      view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
+      view.setUint32(24, SAMPLE_RATE, true);
+      view.setUint32(28, SAMPLE_RATE * 2, true);
       view.setUint16(32, 2, true);
       view.setUint16(34, 16, true);
       writeStr(36, "data");
       view.setUint32(40, dataSize, true);
-
-      const freqs = midis.map(midiToFreq);
-      const count = freqs.length;
-
-      for (let i = 0; i < numSamples; i++) {
-        const t = i / sampleRate;
-        const attack = Math.min(1, t / 0.02);
-        const decay = Math.exp(-1.6 * t);
-        const release = Math.min(1, (durationSec - t) / 0.04);
-        const env = attack * decay * release;
-
-        let sample = 0;
-        for (let f = 0; f < count; f++) {
-          const w = 2 * Math.PI * freqs[f] * t;
-          sample += Math.sin(w) + 0.35 * Math.sin(2 * w) + 0.12 * Math.sin(3 * w);
-        }
-        sample = (sample / (count * 1.5)) * env * 0.65;
-        const clamped = Math.max(-1, Math.min(1, sample));
-        view.setInt16(44 + i * 2, clamped * 32767, true);
-      }
+      for (let i = 0; i < pcm.length; i++) view.setInt16(44 + i * 2, pcm[i], true);
 
       const bytes = new Uint8Array(buffer);
       let binary = "";
@@ -959,12 +990,42 @@
       for (let i = 0; i < bytes.length; i += chunkSize) {
         binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
       }
-      const uri = "data:audio/wav;base64," + btoa(binary);
-      wavCache[key] = uri;
+      return "data:audio/wav;base64," + btoa(binary);
+    }
+
+    // A clip of one or more notes sounding together for `durationSec`. Building one is
+    // only adding up the ready-made note waves, so it is quick even for long chords.
+    function buildWavDataUri(midis, durationSec) {
+      const dur = Math.min(durationSec, NOTE_MAX_SEC);
+      const key = midis.join(",") + "_" + dur;
+      const cached = wavCache.get(key);
+      if (cached) {
+        wavCache.delete(key);       // move to the "recently used" end
+        wavCache.set(key, cached);
+        return cached;
+      }
+
+      const n = Math.floor(SAMPLE_RATE * dur);
+      const waves = midis.map(getNoteWave);
+      const gain = 0.9 / Math.sqrt(waves.length);
+      const release = Math.min(n, Math.floor(SAMPLE_RATE * 0.05));   // short fade so the cut-off does not click
+      const pcm = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let k = 0; k < waves.length; k++) sum += waves[k][i];
+        sum *= gain;
+        if (i >= n - release) sum *= (n - i) / release;
+        pcm[i] = Math.max(-32767, Math.min(32767, Math.round(sum)));
+      }
+
+      const uri = encodeWav(pcm);
+      wavCache.set(key, uri);
+      if (wavCache.size > WAV_CACHE_MAX) wavCache.delete(wavCache.keys().next().value);
       return uri;
     }
 
-    const SILENT_WAV = buildWavDataUri([60], 0.02);
+    const SILENT_WAV = encodeWav(new Int16Array(Math.floor(SAMPLE_RATE * 0.02)));
+    startSynthWorker();
 
     function ensureAudioReady() {
       if (!poolUnlocked) {
