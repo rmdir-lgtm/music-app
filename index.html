@@ -518,18 +518,18 @@
         <div class="control-group">
           <label for="levelSelect">Levels</label>
           <select id="levelSelect">
-            <option value="1">1. Clefs &amp; Landmarks</option>
+            <option value="1" selected>1. Clefs &amp; Landmarks</option>
             <option value="2">2. Anchor Notes</option>
-            <option value="3">3. Two-Note Intervals</option>
-            <option value="4" selected>4. Three-Note Chords</option>
+            <option value="3">3. All Natural Notes</option>
+            <option value="4">4. Sharps &amp; Flats</option>
           </select>
         </div>
         <div class="control-group">
           <label for="clefSelect">Clef Focus</label>
           <select id="clefSelect">
-            <option value="treble">Treble</option>
+            <option value="treble" selected>Treble</option>
             <option value="bass">Bass</option>
-            <option value="all" selected>All</option>
+            <option value="all">All</option>
           </select>
         </div>
         <div class="control-group">
@@ -703,59 +703,113 @@
     const TREBLE_POOL = Object.keys(NOTE_INFO).map(Number).filter(m => m >= 60);
     const BASS_POOL = Object.keys(NOTE_INFO).map(Number).filter(m => m <= 60);
 
+    // Which level introduces each natural note, per staff (anything not listed is Level 3):
+    //   Level 1 landmarks: Bass C, Bass F, Middle C, Treble G, Treble C
+    //   Level 2 anchors:   the rest of the octave between the landmark Cs on each staff
+    //   Level 3:           the remaining naturals (A2, B2 and D5, E5, F5)
+    const NOTE_LEVELS = {
+      treble: { 60: 1, 67: 1, 72: 1, 62: 2, 64: 2, 65: 2, 69: 2, 71: 2 },
+      bass:   { 48: 1, 53: 1, 60: 1, 50: 2, 52: 2, 55: 2, 57: 2, 59: 2 }
+    };
+
     // Three-note shapes as diatonic steps between neighbours:
     // root position (3rd + 3rd), first inversion (3rd + 4th), second inversion (4th + 3rd).
     // Nothing wider than a 6th, and no 2nds inside a chord.
     const CHORD_SHAPES = [[2, 2], [2, 3], [3, 2]];
 
-    // Sub-level ordering tags:
-    // subOrder 1: Clef reading
-    // subOrder 2: Landmark Cs
-    // subOrder 3: Single notes
-    // subOrder 4: Two-note intervals
-    // subOrder 5: Three-note chords
+    // Level 4 only keeps sharp / flat shapes that sound like ordinary intervals and triads.
+    // Semitone sizes allowed for each written interval (1 = 2nd .. 5 = 6th):
+    const INTERVAL_SEMITONES = { 1: [1, 2], 2: [3, 4], 3: [5], 4: [7], 5: [8, 9] };
+    // Semitone stacks of major and minor triads for each written chord shape:
+    const TRIAD_SEMITONES = { "2,2": ["4,3", "3,4"], "2,3": ["3,5", "4,5"], "3,2": ["5,4", "5,3"] };
+
+    // Level 4 rounds: this share of the cards has at least one sharp or flat
+    const ACCIDENTAL_SHARE = 0.8;
+
+    // A challenge is a clef question or 1-3 notes on one staff.
+    //   notes: the piano keys to press (MIDI), lowest first
+    //   acc:   only on Level 4 cards; per note +1 = written with a sharp, -1 = with a flat
+    //   level: the first level the card appears in (levels are cumulative)
     function buildAllChallenges() {
       const list = [
-        { id: "clef_treble", type: "clef", level: 1, subOrder: 1, clef: "treble", noteCount: 0, answer: "treble" },
-        { id: "clef_bass",   type: "clef", level: 1, subOrder: 1, clef: "bass",   noteCount: 0, answer: "bass" }
+        { id: "clef_treble", type: "clef", level: 1, clef: "treble", noteCount: 0, answer: "treble" },
+        { id: "clef_bass",   type: "clef", level: 1, clef: "bass",   noteCount: 0, answer: "bass" }
       ];
       const staves = [
-        { clef: "treble", prefix: "t", pool: TREBLE_POOL, landmarks: [60, 72] },
-        { clef: "bass",   prefix: "b", pool: BASS_POOL,   landmarks: [60, 48] }
+        { clef: "treble", prefix: "t", pool: TREBLE_POOL },
+        { clef: "bass",   prefix: "b", pool: BASS_POOL }
       ];
-      const add = (st, level, subOrder, notes) => {
-        list.push({
-          id: st.prefix + "_" + notes.map(m => NOTE_INFO[m].name.toLowerCase()).join("_"),
-          type: "notes", level, subOrder, clef: st.clef, noteCount: notes.length, notes
+      const isBlackKey = m => !NATURAL_PCS.includes(m % 12);
+
+      // `written` are the natural notes at the staff positions; `acc` optionally alters them
+      const add = (st, written, acc) => {
+        const names = written.map((m, i) => {
+          const n = NOTE_INFO[m].name.toLowerCase();
+          const a = acc ? acc[i] : 0;
+          return n[0] + (a > 0 ? "s" : a < 0 ? "f" : "") + n.slice(1);
         });
+        const ch = {
+          id: st.prefix + "_" + names.join("_"),
+          type: "notes",
+          level: acc ? 4 : Math.max.apply(null, written.map(m => NOTE_LEVELS[st.clef][m] || 3)),
+          clef: st.clef,
+          noteCount: written.length,
+          notes: acc ? written.map((m, i) => m + acc[i]) : written
+        };
+        if (acc) ch.acc = acc;
+        list.push(ch);
       };
+
+      // Every way to put sharps only, or flats only, on some of the notes.
+      // Each altered note must land on a black key inside the keyboard range.
+      const accVariants = written => {
+        const out = [];
+        [1, -1].forEach(kind => {
+          for (let mask = 1; mask < (1 << written.length); mask++) {
+            const acc = written.map((_, i) => (mask & (1 << i) ? kind : 0));
+            const ok = written.every((m, i) => {
+              const k = m + acc[i];
+              return !acc[i] || (isBlackKey(k) && k >= READ_MIN_MIDI && k <= READ_MAX_MIDI);
+            });
+            if (ok) out.push(acc);
+          }
+        });
+        return out;
+      };
+      const gaps = (written, acc) => written.slice(1).map((m, i) => (m + acc[i + 1]) - (written[i] + acc[i]));
       // A tritone (B with F) makes a chord sound unstable, so those shapes are left out
       const hasTritone = notes => notes.some((a, i) => notes.slice(i + 1).some(b => (b - a) % 12 === 6));
 
-      // Level 1b: Landmark Cs
-      staves.forEach(st => st.landmarks.forEach(m => add(st, 1, 2, [m])));
-
-      // Level 2: every other single note on the staff
-      staves.forEach(st => st.pool.forEach(m => {
-        if (!st.landmarks.includes(m)) add(st, 2, 3, [m]);
-      }));
-
-      // Level 3: every two-note interval from a 2nd up to a 6th
       staves.forEach(st => {
-        for (let i = 0; i < st.pool.length; i++) {
-          for (let d = 1; d <= 5 && i + d < st.pool.length; d++) {
-            add(st, 3, 4, [st.pool[i], st.pool[i + d]]);
+        const pool = st.pool;
+
+        // Single notes
+        pool.forEach(m => {
+          add(st, [m]);
+          accVariants([m]).forEach(acc => add(st, [m], acc));
+        });
+
+        // Two-note intervals from a 2nd up to a 6th
+        for (let i = 0; i < pool.length; i++) {
+          for (let d = 1; d <= 5 && i + d < pool.length; d++) {
+            const written = [pool[i], pool[i + d]];
+            add(st, written);
+            accVariants(written).forEach(acc => {
+              if (INTERVAL_SEMITONES[d].includes(gaps(written, acc)[0])) add(st, written, acc);
+            });
           }
         }
-      });
 
-      // Level 4: triads in root position and both inversions
-      staves.forEach(st => {
-        for (let i = 0; i < st.pool.length; i++) {
-          CHORD_SHAPES.forEach(([a, b]) => {
-            if (i + a + b >= st.pool.length) return;
-            const notes = [st.pool[i], st.pool[i + a], st.pool[i + a + b]];
-            if (!hasTritone(notes)) add(st, 4, 5, notes);
+        // Triads in root position and both inversions
+        for (let i = 0; i < pool.length; i++) {
+          CHORD_SHAPES.forEach(shape => {
+            const [a, b] = shape;
+            if (i + a + b >= pool.length) return;
+            const written = [pool[i], pool[i + a], pool[i + a + b]];
+            if (!hasTritone(written)) add(st, written);
+            accVariants(written).forEach(acc => {
+              if (TRIAD_SEMITONES[shape.join(",")].includes(gaps(written, acc).join(","))) add(st, written, acc);
+            });
           });
         }
       });
@@ -763,6 +817,13 @@
     }
 
     const ALL_CHALLENGES = buildAllChallenges();
+
+    // Name shown for one note of a challenge once it has been found
+    function challengeNoteLabel(ch, i) {
+      const a = ch.acc ? ch.acc[i] : 0;
+      if (!a) return NOTE_INFO[ch.notes[i]].label;
+      return NOTE_INFO[ch.notes[i] - a].name[0] + (a > 0 ? "♯" : "♭");
+    }
 
     let roundChallenges = [];
     let currentIndex = 0;
@@ -1070,31 +1131,41 @@
       return a;
     }
 
-    // Pick unique items without duplicates; only wraps if pool is strictly smaller than count
-    function pickUnique(pool, count, excludeIds = new Set()) {
-      if (pool.length === 0 || count <= 0) return [];
-      const fresh = shuffle(pool.filter(c => !excludeIds.has(c.id)));
-      const picked = fresh.slice(0, count);
-      if (picked.length < count) {
-        // Only if unique pool wasn't large enough, fill without back-to-back repeats
-        const fallback = shuffle(pool);
-        for (let i = 0; picked.length < count && i < fallback.length * 3; i++) {
-          const cand = fallback[i % fallback.length];
-          if (picked.length === 0 || picked[picked.length - 1].id !== cand.id) {
-            picked.push(cand);
-          }
+    // Take up to `count` challenges from `pool` that are not in `usedIds` yet
+    function pickUnique(pool, count, usedIds) {
+      const picked = [];
+      shuffle(pool).forEach(c => {
+        if (picked.length < count && !usedIds.has(c.id)) {
+          picked.push(c);
+          usedIds.add(c.id);
         }
-      }
+      });
       return picked;
     }
 
-    // Build 10-challenge round:
-    // - No duplicate challenges initially (and never back-to-back)
-    // - Ordered progressively:
-    //   1. Clefs (subOrder 1)
-    //   2. Landmark Cs (subOrder 2)
-    //   3. Anchor notes (subOrder 3)
-    //   4. Two-note intervals & Three-note chords (subOrder 4 & 5 shuffled together)
+    // Take `count` different challenges, leaning towards the largest size allowed:
+    // Max 3 notes -> about 50% chords, 30% intervals, 20% single; Max 2 -> 60% intervals, 40% single.
+    // When a size runs short the gap is filled from whatever else the pool has.
+    function pickMixed(pool, count, maxNotes, usedIds) {
+      const three = maxNotes >= 3 ? Math.round(count * 0.5) : 0;
+      const two = maxNotes >= 2 ? Math.round(count * (maxNotes >= 3 ? 0.3 : 0.6)) : 0;
+      let picked = pickUnique(pool.filter(c => c.noteCount === 3), three, usedIds);
+      picked = picked.concat(pickUnique(pool.filter(c => c.noteCount === 2), two, usedIds));
+      picked = picked.concat(pickUnique(pool.filter(c => c.noteCount <= 1), count - picked.length, usedIds));
+      return picked.concat(pickUnique(pool, count - picked.length, usedIds));
+    }
+
+    // Easy to hard: clef questions, single notes by level, then intervals and chords
+    function orderByTier(list) {
+      const tier = c => (c.type === "clef" ? 0 : (c.noteCount === 1 ? c.level : 9));
+      return shuffle(list).sort((a, b) => tier(a) - tier(b));
+    }
+
+    // Build a 10-challenge round:
+    // - no challenge appears twice while there are still unseen ones in the pool
+    // - with fewer than 10 different challenges, each is shown once before any repeats,
+    //   and never twice in a row
+    // - Level 4: 80% of the cards carry a sharp or flat, 20% are natural notes
     function buildRound() {
       const maxLevel = parseInt(document.getElementById("levelSelect").value, 10);
       const clefFilter = document.getElementById("clefSelect").value;
@@ -1107,55 +1178,25 @@
         return true;
       });
 
-      const oneNotePool = pool.filter(c => c.noteCount <= 1);
-      const twoNotePool = pool.filter(c => c.noteCount === 2);
-      const threeNotePool = pool.filter(c => c.noteCount === 3);
-
-      let selected = [];
-
-      if (maxNotes === 1 || (twoNotePool.length === 0 && threeNotePool.length === 0)) {
-        selected = pickUnique(oneNotePool, ROUND_SIZE);
-      } else if (maxNotes === 2 || threeNotePool.length === 0) {
-        // Target: 6 two-note + 4 one-note (all unique)
-        const twoCount = Math.min(6, ROUND_SIZE);
-        const twoPicked = pickUnique(twoNotePool, twoCount);
-        const onePicked = pickUnique(oneNotePool, ROUND_SIZE - twoPicked.length);
-        selected = [...onePicked, ...twoPicked];
+      const used = new Set();
+      let selected;
+      if (maxLevel >= 4) {
+        const accCount = Math.round(ROUND_SIZE * ACCIDENTAL_SHARE);
+        selected = pickMixed(pool.filter(c => c.level === 4), accCount, maxNotes, used);
+        selected = selected.concat(
+          pickMixed(pool.filter(c => c.level < 4 && c.type === "notes"), ROUND_SIZE - selected.length, maxNotes, used)
+        );
       } else {
-        // maxNotes === 3: Target 5 three-note + 3 two-note + 2 one-note (all unique)
-        const threePicked = pickUnique(threeNotePool, 5);
-        const twoPicked = pickUnique(twoNotePool, 3);
-        const onePicked = pickUnique(oneNotePool, ROUND_SIZE - threePicked.length - twoPicked.length);
-        selected = [...onePicked, ...twoPicked, ...threePicked];
+        selected = pickMixed(pool, ROUND_SIZE, maxNotes, used);
       }
 
-      if (selected.length < ROUND_SIZE && pool.length > 0) {
-        const usedIds = new Set(selected.map(c => c.id));
-        selected = selected.concat(pickUnique(pool, ROUND_SIZE - selected.length, usedIds));
-      }
-
-      // Separate into progression tiers:
-      // Tier 1: Clefs (subOrder 1)
-      // Tier 2: Landmarks (subOrder 2)
-      // Tier 3: Anchors (subOrder 3)
-      // Tier 4: Multi-note intervals & chords (subOrder >= 4)
-      const clefs = shuffle(selected.filter(c => c.subOrder === 1));
-      const landmarks = shuffle(selected.filter(c => c.subOrder === 2));
-      const anchors = shuffle(selected.filter(c => c.subOrder === 3));
-      const multiNotes = shuffle(selected.filter(c => c.subOrder >= 4));
-
-      const ordered = [...clefs, ...landmarks, ...anchors, ...multiNotes];
-
-      // Guarantee no back-to-back identical challenges
-      for (let i = 1; i < ordered.length; i++) {
-        if (ordered[i].id === ordered[i - 1].id) {
-          for (let j = i + 1; j < ordered.length; j++) {
-            if (ordered[j].id !== ordered[i - 1].id) {
-              [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
-              break;
-            }
-          }
+      let ordered = orderByTier(selected);
+      while (ordered.length < ROUND_SIZE && selected.length > 0) {
+        const again = orderByTier(selected);
+        if (again.length > 1 && again[0].id === ordered[ordered.length - 1].id) {
+          [again[0], again[1]] = [again[1], again[0]];
         }
+        ordered = ordered.concat(again).slice(0, ROUND_SIZE);
       }
 
       roundChallenges = ordered;
@@ -1220,6 +1261,13 @@
           </g>`;
     }
 
+    // Sharp (acc > 0) or flat sign centred on x, for a note at height cy
+    function accidentalSVG(x, cy, acc, color) {
+      return acc > 0
+        ? `<text x="${x}" y="${cy + 8}" text-anchor="middle" font-size="24" font-weight="700" font-family="serif" fill="${color}">♯</text>`
+        : `<text x="${x}" y="${cy + 6}" text-anchor="middle" font-size="27" font-weight="700" font-family="serif" fill="${color}">♭</text>`;
+    }
+
     // Grand staff for one Read challenge. `matched` is the Set of MIDI notes already found.
     function renderStaffSVG(challenge, matched, wrongMidi = null) {
       const stepHeight = RS.stepHeight;
@@ -1251,7 +1299,9 @@
         const baseX = RS.noteX;
         const staffBottom = bottomOf(challenge.clef);
         const notes = challenge.notes;
-        const steps = notes.map(midi => getStaffInfo(midi, challenge.clef).step);
+        // A sharp / flat note is written on the line or space of its natural letter
+        const accs = notes.map((_, i) => (challenge.acc ? challenge.acc[i] : 0));
+        const steps = notes.map((midi, i) => getStaffInfo(midi - accs[i], challenge.clef).step);
 
         // Seconds: nudge the upper note to the right so the heads don't overlap
         const xOffsets = notes.map(() => 0);
@@ -1260,6 +1310,17 @@
         }
         const labelX = baseX + Math.max.apply(null, xOffsets) + 22;
 
+        // Accidentals sit left of the notes; stagger them when they are close vertically
+        const accCols = notes.map(() => 0);
+        const placedAcc = [];
+        for (let i = notes.length - 1; i >= 0; i--) {
+          if (!accs[i]) continue;
+          let k = 0;
+          while (placedAcc.some(p => p.k === k && Math.abs(p.step - steps[i]) < 6)) k++;
+          placedAcc.push({ k, step: steps[i] });
+          accCols[i] = k;
+        }
+
         notes.forEach((midi, idx) => {
           const step = steps[idx];
           const cy = staffBottom - step * stepHeight;
@@ -1267,6 +1328,9 @@
           const isMatched = matched.has(midi);
 
           svg += renderLedgerLines(cx, step, stepHeight, staffBottom, "#111827", 19);
+          if (accs[idx]) {
+            svg += accidentalSVG(baseX - 27 - accCols[idx] * 15, cy, accs[idx], isMatched ? "#16a34a" : "#111827");
+          }
           svg += wholeNoteSVG(cx, cy, isMatched ? "#16a34a" : "#111827");
 
           if (isMatched) {
@@ -1274,21 +1338,27 @@
             let dy = 0;
             if (idx > 0 && steps[idx] - steps[idx - 1] === 1) dy = -4;
             else if (idx < steps.length - 1 && steps[idx + 1] - steps[idx] === 1) dy = 4;
-            svg += `<text x="${labelX}" y="${cy + 5 + dy}" font-size="15" ${labelFont} fill="#15803d">${NOTE_INFO[midi].label}</text>`;
+            svg += `<text x="${labelX}" y="${cy + 5 + dy}" font-size="15" ${labelFont} fill="#15803d">${challengeNoteLabel(challenge, idx)}</text>`;
           }
         });
 
         // Wrong key: drawn in red to the right of the target, on the staff that key belongs to
         if (wrongMidi !== null) {
           const wrongClef = wrongMidi > 60 ? "treble" : (wrongMidi < 60 ? "bass" : challenge.clef);
-          const wrongInfo = getStaffInfo(wrongMidi, wrongClef);
+          let wrongInfo = getStaffInfo(wrongMidi, wrongClef);
+          // On a card written with flats, show a wrong black key as a flat too
+          const useFlat = wrongInfo.sharp && accs.includes(-1);
+          if (useFlat) {
+            const upper = getStaffInfo(wrongMidi + 1, wrongClef);
+            wrongInfo = { step: upper.step, sharp: true, label: upper.letter + "♭" };
+          }
           const wBottom = bottomOf(wrongClef);
           const wCy = wBottom - wrongInfo.step * stepHeight;
           const wCx = baseX + 112;
 
           svg += renderLedgerLines(wCx, wrongInfo.step, stepHeight, wBottom, "#dc2626", 19);
           if (wrongInfo.sharp) {
-            svg += `<text x="${wCx - 26}" y="${wCy + 6}" font-size="20" font-weight="700" font-family="serif" fill="#dc2626">♯</text>`;
+            svg += accidentalSVG(wCx - 27, wCy, useFlat ? -1 : 1, "#dc2626");
           }
           svg += wholeNoteSVG(wCx, wCy, "#dc2626");
           svg += `<text x="${wCx + 19}" y="${wCy + 5}" font-size="15" ${labelFont} fill="#dc2626">${wrongInfo.label}</text>`;
@@ -1491,7 +1561,7 @@
           // Last note found: play the whole target note / chord again
           stopScheduledAudio();
           playChord(ch.notes, NOTE_DURATION_SEC);
-          const labels = ch.notes.map(m => NOTE_INFO[m].label).join(" – ");
+          const labels = ch.notes.map((m, i) => challengeNoteLabel(ch, i)).join(" – ");
           banner.textContent = `Great! ${labels}`;
           advanceAfterDelay();
         } else {
